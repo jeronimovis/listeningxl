@@ -78,7 +78,9 @@ a{color:var(--tube)}
 .tally i.yes{background:var(--ok);opacity:1;box-shadow:0 0 8px var(--ok1)}
 .tally i.late{background:var(--ok);opacity:.4}
 .head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px}
-.head p{font-weight:600}.head .flat{white-space:nowrap}
+.head p{font-weight:600}.head .flat{white-space:nowrap}.head .row{flex:none;flex-wrap:nowrap}
+.speed{white-space:nowrap;flex:none}.speed.lit{background:var(--tube);border-color:var(--tube);color:var(--bg)}
+@media(max-width:420px){.speed{padding:6px 9px;font-size:14px}.head .flat{padding:6px 10px}}
 .head p.no{color:var(--bad);text-shadow:0 0 12px var(--bad1);font-family:"Tilt Neon",Figtree,sans-serif;font-size:24px;font-weight:400}
 .head p.yes{color:var(--ok)}
 .opts{display:grid;gap:9px;grid-auto-rows:minmax(50px,auto)}
@@ -840,8 +842,11 @@ function showPlay(act,back,src){
   const qs=[]; act.blocks.forEach((b,bi)=>b.forEach((l,li)=>l.parts.forEach(p=>{ if(p.right) qs.push({bi,li,p,opts:shuffle([p.right,...p.wrong]),bad:new Set(),done:false,first:null,stop:askTime(act,b,li,p),w:song?null:windowOf(act,b,li,p)}); })));
   const vid=el('div',{class:'vid'}), say=el('div',{class:'say'}), tally=el('div',{class:'tally',role:'img'}), msg=el('p',{'aria-live':'polite'}), tool=el('div',{class:'row'}), opts=el('div',{class:'opts'});
   const multEl=el('span',{class:'mult one',title:'Multiplier'},'×1'), ptsEl=el('span',{class:'pts','aria-label':'Points'},'0');
-  const rates=[1,.75,.5]; let rate=0;
-  const speed=el('button',{class:'flat',type:'button','aria-label':'Playing speed',title:'Speed',onclick:()=>{rate=(rate+1)%3;speed.textContent=rates[rate]+'×';try{P.setPlaybackRate(rates[rate]);}catch(e){}}},'1×');
+  /* two speeds: slow for everything (top button), or once for a replay ("Slower"). YouTube has no step between 1 and 0.75 */
+  const SLOW=.75; let slow=false, once=false;
+  const setRate=()=>{ try{P.setPlaybackRate(slow||once?SLOW:1);}catch(e){} };
+  const speed=el('button',{class:'flat speed',type:'button',title:'Change the speed',onclick:()=>{ slow=!slow; once=false; speedText(); setRate(); if(cur&&(phase==='ask'||phase==='replay')) askTools(); }});
+  const speedText=()=>{ speed.textContent=slow?'Slow':'Normal speed'; speed.classList.toggle('lit',slow); speed.setAttribute('aria-label','Playing speed: '+(slow?'slow':'normal')); }; speedText();
   const root=el('main',{class:'play'},
     el('div',{class:'bar'},back?el('button',{class:'flat',type:'button',onclick:()=>{stopPlay();back();}},'Back'):el('span',{class:'sign'},'ListeningXL'),el('h1',{class:'ttl'},act.title),speed,themeBtn()),
     vid,say,el('div',{class:'ask'},el('div',{class:'hud'},tally,multEl,ptsEl),el('div',{class:'head'},msg,tool),opts));
@@ -880,7 +885,7 @@ function showPlay(act,back,src){
   /* ---- the order of things ---- */
   function begin(){ if(phase!=='ready') return; clearTimeout(startHint); const f=song?0:from(B()), t=P.getCurrentTime(), near=!!settle||(t>f-1.5&&t<f+1);
     if(song||predict) questions(song||near); else whole(true,near); }
-  function start(){ if(!P) return; P.setPlaybackRate(rates[rate]); if(song) P.playVideo(); else go(from(B()));
+  function start(){ if(!P) return; setRate(); if(song) P.playVideo(); else go(from(B()));
     clearTimeout(startHint); startHint=setTimeout(()=>{ if(phase==='ready') say1('Tap the video to start it.'); },2500); }
   function whole(isFirst,playing){
     phase='whole'; first=isFirst; cur=null; idle(); shown=''; bar=null;
@@ -902,13 +907,14 @@ function showPlay(act,back,src){
   function ask(q){
     phase='ask'; cur=q; askedAt=Date.now(); P.pauseVideo(); bars(); options();
     say1(q.bad.size?'Try again':question(),q.bad.size?'no':'');
-    toolBtn('Listen again',replay); show(q);
+    askTools(); show(q);
   }
+  function askTools(){ toolBtn('Listen again',()=>replay()); if(!slow) tool.append(el('button',{class:'flat',type:'button',onclick:()=>replay(true)},'Slower')); }
   function options(){ const q=cur; opts.replaceChildren(...q.opts.map((o,i)=>el('button',{type:'button',class:'tube opt'+(q.bad.has(o)?' wrong':'')+(q.done&&o===q.p.right?' right':''),disabled:q.bad.has(o)||q.done,onclick:()=>answer(o)},el('b',{},'abcd'[i]),el('span',{},o)))); }
   function answer(o){
     const q=cur; if(!q||q.done||q.bad.has(o)) return;
     if(o!==q.p.right){ q.bad.add(o); q.first=false; streak=0; setMult('down'); options(); say1('Try again','no'); return; }
-    q.done=true; let gain=0;
+    q.done=true; let gain=0; if(once){ once=false; setRate(); }
     if(q.first===null){ q.first=true; const m=multOf(streak); gain=POINTS*m; streak++; count(ptsEl,pts,pts+gain,600); pts+=gain; setMult(multOf(streak)>m?'up':''); }
     options(); cur=null; if(song&&!pend()) celebrate(); bars(); fresh=q; show(q); fresh=null; say1(gain?'':'That’s it!','yes'); if(gain) msg.append(el('span',{class:'gain'},'+'+gain)); tool.replaceChildren();
     const was=phase; phase='wait';
@@ -925,8 +931,8 @@ function showPlay(act,back,src){
     },900);
   }
   function endRest(){ step('Now the whole idea.','Listen to the whole clip',()=>whole(false),true); }
-  /* "Listen again" while the question is open */
-  function replay(){ if(!cur) return; const b=B(),l=b[cur.li]; replayStop=cur.stop; phase='replay';
+  /* "Listen again" and "Slower" while the question is open */
+  function replay(slower){ if(!cur) return; if(once!==!!slower){ once=!!slower; setRate(); } const b=B(),l=b[cur.li]; replayStop=cur.stop; phase='replay';
     go(song&&predict?(cur.li>0?b[Math.max(0,cur.li-2)].start:Math.max(0,l.start-5)):lead(cur)); }
   /* ---- the end ---- */
   const firsts=()=>qs.filter(q=>q.first).length;
@@ -963,7 +969,7 @@ function showPlay(act,back,src){
     paint(li);
     if(!q&&!song&&t>=till(b)) between();
   }
-  function endReplay(){ phase=phase==='replay'?'ask':'done'; askedAt=Date.now(); P.pauseVideo(); }
+  function endReplay(){ phase=phase==='replay'?'ask':'done'; askedAt=Date.now(); P.pauseVideo(); if(once){ once=false; setRate(); } }
   function onState(s){
     if(s===PLAYING){
       if(!subs){ subs=true; hideSubtitles(P); }
@@ -975,7 +981,7 @@ function showPlay(act,back,src){
       else if(phase==='play'){ const q=pend(); q?ask(q):song?finish():between(); } }
   }
   function key(e){ if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; const k=e.key.toLowerCase();
-    if(cur&&(phase==='ask'||phase==='replay')){ let i='abc'.indexOf(k); if(i<0) i='123'.indexOf(k); if(i>=0&&k&&cur.opts[i]) { answer(cur.opts[i]); e.preventDefault(); } else if(k==='r') replay(); } }
+    if(cur&&(phase==='ask'||phase==='replay')){ let i='abc'.indexOf(k); if(i<0) i='123'.indexOf(k); if(i>=0&&k&&cur.opts[i]) { answer(cur.opts[i]); e.preventDefault(); } else if(k==='r') replay(); else if(k==='s'&&!slow) replay(true); } }
   document.addEventListener('keydown',key); addEventListener('resize',fit);
   stopPlay=()=>{ clearInterval(timer); clearTimeout(startHint); document.removeEventListener('keydown',key); removeEventListener('resize',fit); $$('.boom').forEach(x=>x.remove()); try{P&&P.destroy();}catch(e){} stopPlay=null; };
 
