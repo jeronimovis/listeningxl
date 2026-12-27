@@ -7,7 +7,15 @@
 <title>ListeningXL</title>
 <meta name="description" content="Listen to a song or a video and choose the missing words.">
 <meta property="og:title" content="ListeningXL">
-<meta property="og:description" content="Listen to a song or a video and choose the missing words.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ListeningXL">
+<meta property="og:description" content="A listening exercise. Listen, choose the missing words and score points.">
+<meta property="og:image" content="https://jeronimovis.github.io/listeningxl/listeningxl-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ListeningXL. Did you hear that?">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171c28'/%3E%3Cpath d='M7 11h18' stroke='%2379a8ff' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='7' y='17' width='12' height='7' rx='3' fill='none' stroke='%2393d1a7' stroke-width='2.4'/%3E%3C/svg%3E">
 <style>
 /* Fonts: Tilt Neon, Figtree, Anton and Barlow, SIL Open Font License */
@@ -354,7 +362,12 @@ function songSlots(ls,n,found){
 /* everything that is decided before the AI is asked */
 function makePlan(o){
   const {type,level,mode,n,lines,found,video,title}=o, p={type,level,mode,lines,found,video,title};
-  if(type==='song'){ p.slots=songSlots(lines,n,found); return p; }
+  if(type==='song'){
+    /* the AI gets one or two lines for each gap, never the whole song; lines that have not appeared yet go first */
+    const seen=new Set(); p.slots=songSlots(lines,n,found);
+    p.slots.forEach(s=>{ const near=i=>Math.abs(lines[i].start-s.at), old=i=>seen.has(norm(lines[i].text))?1:0;
+      s.lines=s.lines.slice().sort((a,b)=>old(a)-old(b)||near(a)-near(b)).slice(0,mode==='predict'?1:2).sort((a,b)=>a-b); s.lines.forEach(i=>seen.add(norm(lines[i].text))); });
+    return p; }
   const [len,per]=CLIP[level], total=lines.length?lineEnd(lines,lines.length-1)-lines[0].start:0;
   const c=Math.max(1,Math.min(Math.ceil(n/per),Math.floor(total/(len*.9))||1));
   p.len=Math.min(len,Math.max(20,total)); p.per=per; p.counts=Array.from({length:c},(_,i)=>Math.floor(n/c)+(i<n%c?1:0)); return p;
@@ -373,10 +386,10 @@ TARGET VOCABULARY (and the lines where it appears):
 ${has.map(f=>'- '+f.term+': line'+(f.lines.length>1?'s ':' ')+f.lines.slice(0,12).map(i=>i+1).join(', ')).join('\n')}
 Choose clips where these words and phrases are said, and use them as missing words. Use as many different ones as possible. If there are more questions than target words, choose other useful words.
 `:'';
-  const where=song?`WHERE THE QUESTIONS GO
-The places are already chosen, so that the music plays for a while between questions. Write ONE question for each place, using ONE of the lines given for it:
-${p.slots.map((s,i)=>'Question '+(i+1)+': line '+list(s.lines.map(x=>x+1))+(s.term?' (the missing words must include "'+s.term+'")':'')).join('\n')}
-Choruses repeat. When you use a line that says the same as an earlier one, choose different missing words.`
+  const places=song?p.slots.map((s,i)=>'Question '+(i+1)+(s.lines.length>1?' (use one of these lines)':'')+(s.term?' (the missing words must include "'+s.term+'")':'')+'\n'+s.lines.map(x=>(mode==='predict'&&x>0?'(before it: '+lines[x-1].text+')\n':'')+(x+1)+': '+lines[x].text).join('\n')).join('\n\n'):'';
+  const where=song?`YOUR TASK
+At the end of this message there are ${p.slots.length} places, each with one or two numbered lines from my worksheet. I already have the text and the video. For each place, choose the missing words in one line and write two wrong options. The answer contains only line numbers and options.
+Some lines repeat. When you use a line that says the same as an earlier one, choose different missing words.`
   :`CLIPS
 Choose ${p.counts.length===1?'ONE clip':p.counts.length+' clips from different parts of the video'}. Each clip is about ${time(p.len)} of speech, which is about ${per} lines in a row in this script.
 - A clip must make sense on its own: one complete idea, story, answer or explanation, with a clear beginning and end. The script may have no punctuation, so use the meaning to find where sentences begin and end.
@@ -387,7 +400,7 @@ QUESTIONS
 ${p.counts.map((c,i)=>'Clip '+(i+1)+': '+c+(c===1?' question':' questions')).join('\n')}
 Spread them through the clip. Leave the first two lines of each clip without questions, and leave a few lines between questions.
 ${vocab}`;
-  return `You are an experienced English teacher. You are preparing a listening activity from a ${song?'song':'video'}. ${song?'The song stops at certain lines, some words are missing on screen, and the student chooses what was sung from three options.':mode==='predict'?'The student hears a clip that stops before certain words, guesses the words from three options, and then hears the whole clip.':'The student hears a whole clip to get the general idea, then hears it again. This time it stops, some words are missing on screen, and the student chooses what was said from three options.'}
+  return `You are an experienced English teacher. You are preparing a listening activity from a ${song?'song':'video'}. ${song?'My students watch the video on YouTube. It stops at certain lines, some words are missing on screen, and the student chooses what was sung from three options.':mode==='predict'?'The student hears a clip that stops before certain words, guesses the words from three options, and then hears the whole clip.':'The student hears a whole clip to get the general idea, then hears it again. This time it stops, some words are missing on screen, and the student chooses what was said from three options.'}
 
 STUDENT LEVEL: ${level}
 - Length of the missing part: ${L.len}.
@@ -411,10 +424,9 @@ line number | missing words | wrong option | wrong option
 Example:
 ${song?'':`CLIP 12-${12+per-1}\n`}${song?14:12+Math.max(2,Math.round(per/3))} | ${ex}
 
-Send only those lines, in the order of the script, inside one code block. Do not add explanations and do not copy the script.
+Send only those lines, in order, inside one code block. ${song?'Do not add explanations and do not write out the lines.':'Do not add explanations and do not copy the script.'}
 
-SCRIPT
-${script}`;
+${song?'PLACES\n'+places+'\n':'SCRIPT\n'+script}`;
 }
 
 /* ---------- AI answer -> questions ---------- */
