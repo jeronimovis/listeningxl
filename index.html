@@ -113,6 +113,7 @@ a{color:var(--tube)}
 @media(max-height:480px){.opts{gap:6px;grid-auto-rows:minmax(40px,auto)}.opt{min-height:40px;padding:4px 12px;font-size:16px}.ask{gap:6px}.bar{padding:4px 0}.head{min-height:34px}.head .flat{min-height:34px}.say .was{display:none}.say{padding:4px 12px}}
 @media(max-height:600px) and (orientation:portrait){.vid{max-height:29vh;max-height:29dvh}.say .was{display:none}.opts{gap:7px}}
 
+/*<teacher>*/
 /* ---------- making ---------- */
 .make{--neon:#79a8ff;--on:#0b0e18;--pg:#fff;--box:#edf1f8;--tx:#0b0e18;--so:#525c74;--btn:#0b0e18;--bfg:#fff;--big:#79a8ff;--ln:#0b0e18;--yes:#1f6b40;--no:#b03030;
  min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--pg);color:var(--tx);font:500 16px/1.4 Barlow,system-ui,sans-serif}
@@ -198,6 +199,7 @@ a{color:var(--tube)}
 }
 @media(min-width:941px){.mast nav .sp{width:4px}}
 
+/*</teacher>*/
 /* ---------- points and the end ---------- */
 .hud{display:flex;align-items:center;gap:12px;font:400 20px/1 "Tilt Neon",Figtree,sans-serif;color:var(--tube)}
 .hud .tally{flex:1}
@@ -237,6 +239,7 @@ a{color:var(--tube)}
 <body>
 <noscript>ListeningXL needs JavaScript.</noscript>
 <script>
+const ME=document.currentScript;
 /* ---------- text and time helpers ---------- */
 const T = '(?:\\d{1,2}:)?\\d{1,3}:\\d{2}(?:[.,]\\d{1,3})?';
 function toSec(s){ const p=s.replace(',','.').split(':').map(Number); return p.reduce((a,b)=>a*60+b,0); }
@@ -256,6 +259,8 @@ function ytId(s){
   return m?m[1]:null;
 }
 
+const words=t=>norm(t).match(/[a-z0-9\u00c0-\u024f]+(?:'[a-z]+)*/g)||[];
+/*<teacher>*/
 /* ---------- script with times -> lines ---------- */
 const UNIT={hour:3600,hora:3600,minute:60,minuto:60,second:1,segundo:1};
 /* YouTube copies "0:12" followed by "12 seconds"; remove it only when both say the same time */
@@ -320,7 +325,6 @@ function forms(w){
   if(/[^aeiou][aeiou][^aeiouwxy]$/.test(base)) { const d=base+base.slice(-1); s.add(d+'ed'); s.add(d+'ing'); }
   return s;
 }
-const words=t=>norm(t).match(/[a-z0-9\u00c0-\u024f]+(?:'[a-z]+)*/g)||[];
 function phraseAt(tok,i,sets){
   let p=i;
   for(let k=0;k<sets.length;k++){
@@ -584,6 +588,7 @@ function bySlot(good,bad,plan){
   return {good:ok.sort((a,b)=>a.line-b.line),bad:no};
 }
 
+/*</teacher>*/
 /* ---------- activity: build, read, write ---------- */
 function lineEnd(ls,i){
   const l=ls[i], n=ls[i+1]; if(l.end!=null) return l.end;
@@ -628,6 +633,7 @@ function askTime(a,b,li,p){
   if(a.type==='song') return l.end!=null?l.end-.05:lineEnd(b,li)+.35;
   const j=windowOf(a,b,li,p)[1]; return lineEnd(b,j)+(j===b.length-1?-.05:.2);
 }
+/*<teacher>*/
 /* clips of a spoken video: the AI proposes them; length, context and sentence edges are adjusted here */
 function fitClips(plan,qs,clips){
   const ls=plan.lines, e=edges(ls), D=plan.len, groups=[], punct=ls.filter(l=>/[.?!]/.test(l.text)).length>ls.length*.1;
@@ -660,6 +666,7 @@ function buildActivity(plan,qs,clips){
   const blocks=type==='song'?[lines.map((_,i)=>mk(i,false))]:fitClips(plan,qs,clips).map(({a,b})=>{const x=[];for(let i=a;i<=b;i++)x.push(mk(i,i===b));return x;});
   return {title:clean(title||''),video,type,mode,question:'',blocks};
 }
+/*</teacher>*/
 /* ---------- points: 7 for each right answer, times a multiplier that grows every two ---------- */
 /* points for one answer. On the fly (before the video stops) they count double and the multiplier goes up by 1 each time; after the stop, by 1 every two */
 const POINTS=7, FLY=2, waiting=n=>{ let p=0; for(let i=0;i<n;i++) p+=POINTS*(1+Math.floor(i/2)); return p; };
@@ -757,7 +764,7 @@ const store={get(k,s=localStorage){try{return s.getItem(k);}catch(e){return null
 const session=()=>{try{return sessionStorage;}catch(e){return {getItem(){return null},setItem(){}}}};
 const svg=(p)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.split('|').forEach(d=>{const x=document.createElementNS(s.namespaceURI,'path');x.setAttribute('d',d);s.append(x);});return s;};
 const online=/^https?:$/.test(location.protocol)&&!/^(localhost|127\.|\[::1\])/.test(location.hostname);
-const home=()=>online?location.href.split(/[?#]/)[0].replace(/index\.html$/,''):ONLINE_URL;
+const home=()=>window.LESSON?LESSON.home:online?location.href.split(/[?#]/)[0].replace(/index\.html$/,''):ONLINE_URL;
 
 function setTheme(t,save){ document.documentElement.dataset.theme=t; if(save) store.set('listeningxl-theme',t); }
 setTheme(store.get('listeningxl-theme')||DEFAULT_THEME);
@@ -1012,6 +1019,23 @@ function showPlay(act,back,src){
     ready:p=>{ P=p; say1(qs.length+(qs.length===1?' question':' questions')+(song?'':', '+act.blocks.length+(act.blocks.length===1?' clip':' clips'))); big('Start',start); timer=setInterval(tick,80); }});
 }
 
+/*<teacher>*/
+/* ---------- the activity with its own player, for a LessonRender lesson ---------- */
+/* The page takes its own code without the teacher's part (the pieces between the two "teacher" marks), puts the activity in it and
+   compresses it. The lesson gives it its colours and fonts. The link is for lessons opened from a computer, where YouTube does not play. */
+async function lessonCode(act){
+  const text=writeActivity(act), z=await pack(text), mark=x=>'/*<'+x+'teacher>*/', cut=e=>e.textContent.split(mark('')).map((x,i)=>i?x.split(mark('/'))[1]:x).join('');
+  const css=cut($('style')).replace(/@font-face\{[^}]*\}/g,'').replace(/"Tilt Neon",Figtree,sans-serif/g,'var(--sign)').replace('Figtree,system-ui,sans-serif','var(--txt)');
+  const html='<!DOCTYPE html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ListeningXL</title>'
+    +'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Figtree:wght@300..900&family=Tilt+Neon&display=swap"><style>'+css
+    +'/* lr-skin */:root{--sign:"Tilt Neon",Figtree,sans-serif;--txt:Figtree,system-ui,sans-serif;--rad:14px}.tube,.flat,.opt.off{border-radius:var(--rad)}.bar{justify-content:flex-end}.bar>.sign,.bar>.ttl,.bar>.icon{display:none}</style></head><body><script>'
+    +('window.LESSON='+JSON.stringify({text,home:home()})+';\n').replace(/</g,'\\u003c')+cut(ME)+'</'+'script></body></html>';
+  const u=new Uint8Array(await new Response(new Blob([html]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  let b='',h=0; for(let i=0;i<u.length;i+=8190) b+=btoa(String.fromCharCode.apply(null,u.subarray(i,i+8190))); for(const c of text) h=(h*31+c.codePointAt(0))>>>0;
+  const id='listening-'+h.toString(36), t=(act.title||'Listening').replace(/["\[\]]/g,'');
+  return '[listening '+id+' "'+t+'"]\n\n[pack '+id+' '+home()+'#a='+z+']\n'+b.replace(/.{200}/g,'$&\n').trim()+'\n[/pack]\n';
+}
+
 /* ---------- making an activity ---------- */
 const linkId=s=>/[\/=]/.test(s)?ytId(s):null;      /* a typed 11-letter word is a search, so only full links count */
 const blank=()=>({view:'make',link:'',title:'',titleFor:'',type:'song',level:'B1',mode:'listen',n:8,nSet:false,vocab:'',script:'',answer:'',kept:'',plan:null,bad:[],good:0,code:'',author:'',fix:null});
@@ -1175,6 +1199,7 @@ function checkView(body){
     col('','Check the questions',el('div',{},el('label',{for:'title'},'Title'),title),list,M.plan&&el('div',{},btn('Back to steps 1 to 3','s',()=>{M.view='make';save();showMake();}))),
     (()=>{ const c=col('4','Try it and share',pv,note,btn('Try it','n',()=>showPlay(readActivity(M.code).act,showMake),D),
       btn('Copy student link','g',async()=>copy(await makeLink(),'Student link copied'),D),info,
+      btn('Copy for LessonRender','n',async()=>{ try{ await copy(await lessonCode(act),'Copied. In the LessonRender editor: Add, then Listening.'); }catch(e){ toast('Update your browser to use this button.'); } },D),
       el('div',{class:'row'},phone()&&navigator.share&&btn('Send link','s',async()=>{ try{await navigator.share({title:act.title||'ListeningXL',url:await makeLink()});}catch(e){} },D),
         btn('Download .md','s',()=>{ const u=URL.createObjectURL(new Blob([writeActivity(act)],{type:'text/markdown'})); const a=el('a',{href:u,download:fileName()+'.md'}); document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000); },D),btn('Copy code','s',()=>copy(code.value,'Code copied'))),
       el('details',{},el('summary',{},'Edit the code'),code,err)); c.classList.add('side'); return c; })());
@@ -1203,9 +1228,11 @@ function openView(body){
   body.ondragover=x=>x.preventDefault(); body.ondrop=x=>{x.preventDefault();take(x.dataTransfer.files[0]);};
 }
 
+/*</teacher>*/
 /* ---------- start ---------- */
 function broken(t){ document.body.replaceChildren(el('main',{class:'make'},el('header',{class:'mast low'},el('h1',{},'ListeningXL'),el('nav',{},el('span',{class:'sp'}),themeBtn())),el('div',{class:'stp'},el('div',{class:'probs'},t)))); }
 async function boot(){
+  if(window.LESSON) return showPlay(readActivity(LESSON.text).act);
   const h=location.hash.match(/^#a=(.+)$/), f=new URLSearchParams(location.search).get('a');
   if(h){ try{ const r=readActivity(unpack(decodeURIComponent(h[1]))); if(!r.ok) throw 0; return showPlay(r.act); }catch(e){ return broken('This link is incomplete. Ask your teacher to send it again, and open it by tapping the whole link.'); } }
   if(f){ try{ const u=new URL(f,location.href); if(u.origin!==location.origin||!/\.(md|txt)$/i.test(u.pathname)) throw 0; const x=await fetch(u); if(!x.ok) throw 0; const r=readActivity(await x.text()); if(!r.ok) return broken(r.errors.join(' ')); return showPlay(r.act,null,'?a='+encodeURIComponent(f)); }catch(e){ return broken('The activity file could not be opened. Check its name in the address.'); } }
