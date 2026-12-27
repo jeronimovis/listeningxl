@@ -31,6 +31,7 @@ The [help page](https://jeronimovis.github.io/listeningxl/reference.html) shows 
 ## What it does
 
 - **Songs** play from beginning to end, with a question every 30 seconds or so.
+- **Lyrics that correct themselves:** YouTube's automatic lyrics are often wrong. The page looks the song up in [LRCLIB](https://lrclib.net), a free lyrics library, and fixes the words. If the song isn't there, you can paste the lyrics yourself.
 - **Spoken videos** (interviews, news, talks, vlogs) become clips. Students hear the whole clip first, then hear it again and answer.
 - **Before listening:** the video can also stop before the words, so students guess what comes next.
 - **Your own vocabulary:** write the words you want to practise and it looks for them in the video.
@@ -66,7 +67,7 @@ It has to be online, because YouTube often refuses to play in a file opened from
 
 ## Privacy
 
-There's no server and no sign-up. The activity travels inside the link itself, and nobody's answers or scores are collected. The videos come from YouTube, which has its own rules.
+There's no server and no sign-up. The activity travels inside the link itself, and nobody's answers or scores are collected. The videos come from YouTube, which has its own rules. When you make an activity with a song, your browser sends the title of the video to LRCLIB to find the lyrics. Students' browsers never do.
 
 ## Credits
 

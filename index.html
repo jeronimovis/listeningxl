@@ -159,6 +159,7 @@ a{color:var(--tube)}
 .make .more{background:none;border:0;padding:4px 0;min-height:36px;display:inline-flex;align-items:center;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:.25em}
 .make .lrow{display:flex;justify-content:space-between;align-items:center;gap:10px}.make .lrow label{margin:0}
 .grow{flex:1;display:flex;flex-direction:column;min-height:170px}.grow textarea{flex:1;min-height:120px}
+.lyr{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;margin-top:-8px}.own{flex:1 1 100%;display:grid;gap:8px;margin-top:6px}.own[hidden]{display:none}.own .hint:empty{display:none}
 .ais{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.make .ais a.k{padding:6px 2px;font-size:15px;white-space:nowrap}
 .make .pv{border-radius:0}
 .chips{display:flex;flex-wrap:wrap;gap:5px}.chips span{background:var(--box);border:0;border-radius:0;padding:3px 9px;font-weight:600;font-size:15px;color:var(--yes)}.chips span.none{color:var(--no)}
@@ -261,6 +262,8 @@ function dropRolling(cues){
   cues.forEach((c,i)=>{ c.text=w[i].slice(cut[i]).join(' '); });
 }
 function parseScript(raw){
+  /* a finished activity pasted as a script: keep the right words and drop the clip marks */
+  raw=raw.replace(/\{([^{}]*)\}/g,(_,x)=>{ const o=x.split('|').map(s=>s.trim()); return (o.find(s=>s[0]==='*')||o[0]).replace(/^\*/,''); }).replace(/^\s*-{3,}\s*$/gm,'');
   /* everything on one line: split it before each time */
   if((raw.trim().match(/\n/g)||[]).length<3) raw=raw.replace(new RegExp('(^|\\s)([\\[(]?'+T+'(?:\\s*(?:[-\u2013]|to)\\s*'+T+')?[\\])]?)(?=\\s)','g'),'\n$2');
   const src=raw.replace(/\r/g,'').replace(/<[^>]*>/g,'').replace(/^WEBVTT.*$/m,'').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&').split('\n');
@@ -336,6 +339,81 @@ function findVocab(lines,terms){
     return {term,hits};
   }).map(r=>({term:r.term,lines:(r.hits||[]).map(h=>lines.indexOf(h)).filter(i=>i>=0)}));
 }
+
+/* ---------- song lyrics: right words, YouTube times ---------- */
+const key=w=>norm(w).replace(/'/g,'');
+function lev(a,b){ let p=Array.from({length:b.length+1},(_,i)=>i); for(let i=1;i<=a.length;i++){ const c=[i]; for(let j=1;j<=b.length;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[b.length]; }
+const median=a=>{ const s=a.slice().sort((x,y)=>x-y); return s.length?(s[(s.length-1)>>1]+s[s.length>>1])/2:0; };
+/* words of the captions, with the moment each one is said (exact for the first of a line) */
+function capWords(ls){ const out=[]; ls.forEach((l,i)=>{ const w=words(l.text), n=ls[i+1], d=Math.min((n?n.start:l.start+w.length*.6)-l.start,w.length*.9+.8); w.forEach((x,j)=>out.push({w:key(x),t:l.start+d*j/w.length,first:!j})); }); return out; }
+/* plain or timed (.lrc) lyrics -> lines */
+function readLyrics(txt){
+  const out=[]; txt.replace(/\r/g,'').split('\n').forEach(l0=>{
+    const tm=[...l0.matchAll(/\[(\d{1,3}):(\d{2}(?:[.:]\d{1,3})?)\]/g)].map(m=>+m[1]*60+ +m[2].replace(':','.')), l=clean(l0.replace(/\[[^\]]*\]/g,' ').replace(/<[^>]*>/g,' ').replace(/[{}|\u266a\u266b]/g,' ').replace(/\(\s*(?:x\s*\d+|\d+\s*x)\s*\)/gi,' '));
+    if(!words(l).length||/^(verse|chorus|bridge|intro|outro|pre-?chorus|refrain|hook|instrumental|solo)\b[\s\d:.]*$/i.test(l)){ if(tm.length) out.push({t:tm[0],text:''}); return; }
+    (tm.length?tm:[null]).forEach(t=>out.push({t,text:l}));
+  });
+  if(out.some(l=>l.t!=null)) return out.filter(l=>l.t!=null).sort((a,b)=>a.t-b.t);
+  return out;
+}
+/* best way to lay the lyrics (B) over the captions (A); freeB: B may begin and end anywhere */
+function lay(A,B,freeB){
+  const n=A.length,m=B.length,W=m+1,S=new Float32Array((n+1)*W),D=new Uint8Array((n+1)*W),memo=new Map(),G=-.45;
+  const sim=(a,b)=>{ if(a===b) return 2; const k=a+' '+b; let v=memo.get(k); if(v===undefined){ const L=Math.max(a.length,b.length); v=Math.min(a.length,b.length)>2&&lev(a,b)/L<=.4?.8:-.8; memo.set(k,v); } return v; };
+  for(let j=1;j<=m;j++){ S[j]=freeB?0:j*G; D[j]=2; } for(let i=1;i<=n;i++){ S[i*W]=i*G; D[i*W]=1; }
+  for(let i=1;i<=n;i++) for(let j=1;j<=m;j++){ const d=S[(i-1)*W+j-1]+sim(A[i-1].w,B[j-1].w), u=S[(i-1)*W+j]+G, l=S[i*W+j-1]+G; let v=d,q=0; if(u>v){v=u;q=1;} if(l>v){v=l;q=2;} S[i*W+j]=v; D[i*W+j]=q; }
+  let i=n,j=m; if(freeB) for(let x=0,b=-1e9;x<=m;x++) if(S[n*W+x]>b){ b=S[n*W+x]; j=x; }
+  const to=new Int32Array(m).fill(-1); while(i>0&&j>0){ const q=D[i*W+j]; if(q===0){ if(sim(A[i-1].w,B[j-1].w)>0) to[j-1]=i-1; i--;j--; } else if(q===1) i--; else j--; } return to;
+}
+function correctLyrics(caps,txt){
+  const A=capWords(caps), ly=readLyrics(txt), L=ly.filter(l=>l.text), timed=L.length>0&&L.every(l=>l.t!=null); if(!A.length||L.length<3) return null;
+  const B=[]; L.forEach((l,i)=>words(l.text).forEach((w,j)=>B.push({w:key(w),l:i,j})));
+  const hit=new Uint8Array(A.length), take=(to,A0,off)=>{ const by=new Map(); to.forEach((i,j)=>{ if(i<0) return; const b=B[j], a=A0[i], same=a.w===b.w; if(same) hit[off+i]=1; if(!by.has(b.l)) by.set(b.l,{n:0,p:[]}); const x=by.get(b.l); if(same) x.n++; x.p.push({j:b.j,t:a.t,first:a.first,same}); });
+    const out=[]; by.forEach((x,l)=>{ const nw=words(L[l].text).length; if(x.n<Math.max(1,nw*.3)) return; const p=x.p.find(q=>q.same)||x.p[0], q=x.p[0]; out.push({l,est:p.t-p.j*.38,max:q.t,end:x.p[x.p.length-1].t,exact:p.first&&p.j===0,n:x.n}); });
+    /* a line begins after the last word of the one before it */
+    out.sort((a,b)=>a.max-b.max).forEach((g,i)=>{ const p=out[i-1]; g.est=Math.min(g.max,Math.max(g.est,p?p.end+.25:0)); }); return out; };
+  let got=take(lay(A,B,false),A,0); const main=new Set(got.map(g=>g.l));
+  /* lyric pages often write a chorus once: look for it again in the captions that are left over */
+  const extra=[]; if(!timed) for(let i=0;i<A.length;){ if(hit[i]){i++;continue;} let z=i; while(z<A.length&&!hit[z]&&z-i<16) z++; if(z-i<5){ i=z; continue; }
+    const sub=A.slice(i,z), to=lay(sub,B,true), n=to.reduce((k,x,q)=>k+(x>=0&&sub[x].w===B[q].w?1:0),0), last=Math.max(-1,...to); if(n>=Math.max(4,(last+1)*.5)){ extra.push(...take(to,sub,i)); i+=last+1; } else i+=3; }
+  const ratio=hit.reduce((a,b)=>a+b,0)/A.length, cover=main.size/L.length; let out=[], mad=null;
+  if(timed){
+    const off=got.map(g=>({t:L[g.l].t,d:g.est-L[g.l].t,x:g.exact})), ex=off.filter(o=>o.x), base=median((ex.length>3?ex:off).map(o=>o.d)); mad=median(off.map(o=>Math.abs(o.d-base)));
+    const ls=got.map(g=>g.l), lo=Math.min(...ls), hi=Math.max(...ls);
+    /* a part of the song that this video leaves out */
+    const gone=new Set(), G=got.slice().sort((a,b)=>a.l-b.l); G.forEach((b,i)=>{ const a=G[i-1]; if(a&&b.l-a.l>2&&(b.est-a.est)<(L[b.l].t-L[a.l].t)-4) for(let q=a.l+1;q<b.l;q++) gone.add(q); });
+    if(mad<2.5||gone.size) L.forEach((l,i)=>{ if(i<lo||i>hi||gone.has(i)) return; const near=off.slice().sort((p,q)=>Math.abs(p.t-l.t)-Math.abs(q.t-l.t)).slice(0,7), loc=median(near.map(o=>o.d)), d=Math.abs(loc-base)>2.2?loc:base, nx=ly[ly.indexOf(l)+1]; out.push({start:l.t+d,end:nx&&!nx.text?nx.t+d+.3:null,text:l.text}); });
+  }
+  if(!out.length){
+    const all=got.concat(extra).sort((a,b)=>a.est-b.est); got.sort((a,b)=>a.l-b.l);
+    all.forEach(g=>out.push({start:g.est,end:null,text:L[g.l].text}));
+    /* lines the captions missed go between their neighbours when there is room */
+    for(let q=0;q+1<got.length;q++){ const a=got[q],b=got[q+1], gap=b.l-a.l-1; if(gap>0&&gap<5&&b.est-a.est>(gap+1)*1.6) for(let g=1;g<=gap;g++) out.push({start:a.est+(b.est-a.est)*g/(gap+1),end:null,text:L[a.l+g].text}); }
+  }
+  out.sort((a,b)=>a.start-b.start); const fin=[]; out.forEach(x=>{ x.start=Math.max(0,Math.round(x.start*10)/10); const p=fin[fin.length-1]; if(p&&x.start-p.start<.5){ if(p.text===x.text) return; x.start=Math.round((p.start+.6)*10)/10; } fin.push(x); });
+  fin.forEach((x,i)=>{ const n=fin[i+1]; if(x.end!=null){ if(n&&x.end>n.start) x.end=null; else x.end=Math.round(x.end*10)/10; if(x.end!=null&&x.end<=x.start+.4) x.end=null; } });
+  return {lines:fin,ratio,cover,mad,size:B.length/A.length};
+}
+const lyricScript=ls=>ls.map(l=>'['+fmt(l.start,1)+(l.end!=null?'-'+fmt(l.end,1):'')+'] '+l.text).join('\n');
+/* "Artist - Song (Official Video)" -> what to look for */
+function songName(title,author){
+  const t=clean(title.replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g,' ').replace(/\b(?:official|music|lyrics?|video|audio|remaster(?:ed)?|hd|hq|4k|visuali[sz]er|mv)\b(?=[\s\w]*$)/gi,' ').replace(/\b(?:ft|feat|featuring)\b\.?.*$/i,'').replace(/["\u201c\u201d]/g,' ')), who=clean((author||'').replace(/vevo$/i,'').replace(/\s*-\s*topic$/i,'').replace(/\bofficial\b/i,''));
+  const p=t.split(/\s+[-\u2013\u2014|:~]\s+|:\s+/).map(clean).filter(Boolean);
+  return p.length>1?{artist:p[0],track:p[1],who}:{artist:'',track:t,who};
+}
+async function findLyrics(title,author){
+  const s=songName(title,author), get=async q=>{ const c=new AbortController(), t=setTimeout(()=>c.abort(),8000); try{ const r=await fetch('https://lrclib.net/api/search?'+new URLSearchParams(q),{signal:c.signal}); if(!r.ok) throw new Error(r.status); return (await r.json()).filter(x=>x&&!x.instrumental&&(x.syncedLyrics||x.plainLyrics)); }finally{ clearTimeout(t); } };
+  const tries=s.artist?[{track_name:s.track,artist_name:s.artist},{track_name:s.artist,artist_name:s.track},{q:s.artist+' '+s.track}]:[{track_name:s.track,artist_name:s.who},{q:s.track+' '+s.who},{q:s.track}];
+  for(const q of tries){ const r=await get(q); if(r.length) return r; } return [];
+}
+/* the version that fits this video best */
+function bestLyrics(caps,found){
+  const seen=new Set(); let best=null, n=0;
+  for(const r of found){ for(const txt of [r.syncedLyrics||r.plainLyrics]){ const id=words(txt.replace(/\[[^\]]*\]/g,'')).join(' ')+(r.syncedLyrics?Math.round(r.duration||0):''); if(seen.has(id)||n>9) continue; seen.add(id); n++;
+    const c=correctLyrics(caps,txt); if(!c) continue; c.score=c.ratio+c.cover*.3+(c.mad!=null&&c.mad<1.2?.12:0); if(!best||c.score>best.score) best=c; } }
+  return best;
+}
+const fits=c=>!!c&&c.ratio>=.5&&c.cover>=.5, already=c=>c.ratio>=.96&&c.cover>=.9&&c.size>.93&&c.size<1.07;
 
 /* ---------- the prompt ---------- */
 const LEVELS={
@@ -899,7 +977,7 @@ function showPlay(act,back,src){
 
 /* ---------- making an activity ---------- */
 const linkId=s=>/[\/=]/.test(s)?ytId(s):null;      /* a typed 11-letter word is a search, so only full links count */
-const blank=()=>({view:'make',link:'',title:'',titleFor:'',type:'song',level:'B1',mode:'listen',n:8,nSet:false,vocab:'',script:'',answer:'',kept:'',plan:null,bad:[],good:0,code:''});
+const blank=()=>({view:'make',link:'',title:'',titleFor:'',type:'song',level:'B1',mode:'listen',n:8,nSet:false,vocab:'',script:'',answer:'',kept:'',plan:null,bad:[],good:0,code:'',author:'',fix:null});
 let M=blank(), tab='make';
 try{ const d=JSON.parse(store.get('listeningxl-draft',session())); if(d) M=Object.assign(blank(),d); }catch(e){}
 const save=()=>store.set('listeningxl-draft',JSON.stringify(M),session());
@@ -925,10 +1003,11 @@ const col=(n,t,...k)=>el('section',{class:'stp'},el('h2',{},n&&el('b',{},n),t),k
 function form(body){
   const pv=el('div',{class:'pv',hidden:true}), vHint=el('p',{class:'hint'}), sHint=el('p',{class:'hint'}), nHint=el('p',{class:'hint'}), chips=el('div',{class:'chips'}), test=el('div',{class:'test'},pv,vHint), probs=el('div',{});
   let lines=[],found=[],lastId=null,vt;
+  const lyr=el('div',{class:'lyr'});
   const later=()=>{clearTimeout(vt);vt=setTimeout(check,250);};
   const yt=el('a',{class:'k',id:'yt',target:'_blank',rel:'noopener'});
   const link=el('input',{id:'link',type:'text',autocomplete:'off',autocapitalize:'off',spellcheck:'false',enterkeyhint:'go',placeholder:'Paste a link, or type a search',value:M.link,oninput:()=>{M.link=link.value;save();video();check();},onkeydown:e=>{ if(e.key==='Enter'&&link.value.trim()&&!linkId(link.value)){ e.preventDefault(); yt.click(); } }});
-  const script=area({id:'script','aria-labelledby':'sl',placeholder:'0:12 First line\n0:15 Second line\n0:19 Third line',oninput:()=>{M.script=script.value;save();later();}}); script.value=M.script;
+  const script=area({id:'script','aria-labelledby':'sl',placeholder:'0:12 First line\n0:15 Second line\n0:19 Third line',oninput:()=>{M.script=script.value;M.fix=null;save();later();}}); script.value=M.script;
   const vocab=el('input',{id:'vocab',placeholder:'give up, used to',value:M.vocab,oninput:()=>{M.vocab=vocab.value;save();later();}});
   const num=el('input',{id:'num',type:'number',min:1,max:40,value:M.n,oninput:()=>{const v=parseInt(num.value);M.nSet=v>0;if(v>0)M.n=Math.min(40,v);save();later();},onchange:()=>{if(!M.nSet){check();num.value=M.n;}}});
   const LV=Object.keys(LEVELS), lv=el('div',{class:'lv',role:'group','aria-label':'Level'});
@@ -942,14 +1021,33 @@ function form(body){
     if(id===lastId) return; lastId=id; pv.hidden=!id;
     if(!id){ pv.replaceChildren(); return; }
     vHint.className='hint'; vHint.textContent='Loading the video…';
-    makePlayer(pv,id,{controls:true,ready:p=>{ if(id!==lastId) return; let t=''; try{t=p.getVideoData().title||'';}catch(e){} if(t&&M.titleFor!==id){M.title=t;M.titleFor=id;save();} vHint.className='hint yes'; vHint.textContent='Press play to test it. If it plays here, it plays for your students.'; },
+    makePlayer(pv,id,{controls:true,ready:p=>{ if(id!==lastId) return; let t='',who=''; try{const d=p.getVideoData();t=d.title||'';who=d.author||'';}catch(e){} if(t&&M.titleFor!==id){M.title=t;M.author=who;M.titleFor=id;M.fix=null;save();} check(); vHint.className='hint yes'; vHint.textContent='Press play to test it. If it plays here, it plays for your students.'; },
       error:m=>{ if(id===lastId){ vHint.className='hint no'; vHint.textContent=m; } }});
   }
   const need=e=>{ if(linkId(link.value)) return true; e.preventDefault(); link.focus(); toast('Paste the YouTube link first.'); return false; };
   const site=(t,href,after,cls)=>el('a',{class:cls||'more',href,target:'_blank',rel:'noopener',onclick:e=>{ if(need(e)&&after) copy('https://www.youtube.com/watch?v='+linkId(link.value),after); }},t);
   const main=site('Get the transcript ↗','https://youtubetotranscript.com/',null,'k'), tactiq=site('Tactiq','https://tactiq.io/tools/youtube-transcript');
-  const file=el('input',{type:'file',accept:'.srt,.vtt,.txt,text/plain',hidden:true,onchange:async()=>{ const f=file.files[0]; if(!f) return; script.value=M.script=await f.text(); file.value=''; save(); check(); }});
+  const file=el('input',{type:'file',accept:'.srt,.vtt,.txt,text/plain',hidden:true,onchange:async()=>{ const f=file.files[0]; if(!f) return; script.value=M.script=await f.text(); M.fix=null; file.value=''; save(); check(); }});
   function places(id){ main.href=id?'https://youtubetotranscript.com/transcript?v='+id:'https://youtubetotranscript.com/'; tactiq.href=id?'https://tactiq.io/tools/run/youtube_transcript?yt='+encodeURIComponent('https://www.youtube.com/watch?v='+id):'https://tactiq.io/tools/youtube-transcript'; }
+  /* ---- songs: compare the script with the lyrics library, in the background ---- */
+  const fixNow=()=>M.fix&&(M.fix.raw===M.script||M.fix.text===M.script)?M.fix:null;
+  function useLines(c,raw,by){ const t=lyricScript(c.lines); M.fix={raw,text:t,state:'done',by}; M.script=script.value=t; M.plan=null; save(); check(); }
+  async function autoFix(){
+    const raw=M.script, caps=parseScript(raw), id=M.titleFor; M.fix={raw,state:'busy'}; lyrics();
+    let st; try{ const got=await findLyrics(M.title,M.author); if(M.script!==raw||M.titleFor!==id||!script.isConnected) return; const c=got.length?bestLyrics(caps,got):null; if(!c) st='none'; else if(!fits(c)) st='other'; else if(already(c)) st='same'; else return useLines(c,raw,'auto'); }catch(e){ if(M.script!==raw||!script.isConnected) return; st='down'; }
+    M.fix={raw,state:st}; save(); check();
+  }
+  const own=area({rows:7,id:'own',oninput:()=>{ownNo.textContent='';},placeholder:'Paste the lyrics here. They don’t need times.','aria-label':'Correct lyrics'}), ownNo=el('p',{class:'hint no'});
+  const ownBox=el('div',{class:'own',hidden:true},own,ownNo,el('div',{class:'row'},btn('Correct the script','',()=>{ const f=fixNow(), raw=f?f.raw:M.script, c=correctLyrics(parseScript(raw),own.value); if(!c||c.ratio<.3||c.lines.length<3){ ownNo.textContent='These lyrics don’t match the script. Check that they are for the same song.'; return; } ownNo.textContent=''; ownBox.hidden=true; own.value=''; useLines(c,raw,'own'); }),btn('Cancel','s',()=>{ownBox.hidden=true;lyrics();})));
+  function lyrics(){
+    const f=fixNow(), song=M.type==='song'&&lines.length>4; lyr.hidden=!song; if(!song) return;
+    const paste=t=>el('button',{class:'more',type:'button',onclick:()=>{ownBox.hidden=false;own.focus();}},t), st=f?f.state:'';
+    const T={busy:'Checking the lyrics…',done:'Lyrics corrected.',same:'The lyrics look right.',none:'These lyrics aren’t in the library.',other:'The lyrics in the library don’t match this video, so nothing was changed.',down:'The lyrics library didn’t answer.',off:'You’re using the original script.'};
+    lyr.replaceChildren(...[T[st]&&el('span',{class:'hint'+(st==='done'||st==='same'?' yes':'')},T[st]),
+      st==='done'&&el('button',{class:'more',type:'button',onclick:()=>{ const raw=f.raw; M.fix={raw,state:'off'}; M.script=script.value=raw; M.plan=null; save(); check(); }},'Undo'),
+      (st==='off'||st==='down')&&el('button',{class:'more',type:'button',onclick:()=>autoFix()},st==='off'?'Correct them':'Try again'),
+      st!=='busy'&&paste(st==='done'||st==='same'?'Paste other lyrics':'Paste the correct lyrics'),ownBox].filter(Boolean));
+  }
   const plan=()=>makePlan({type:M.type,level:M.level,mode:M.mode,n:M.n,lines,found,video:linkId(M.link),title:M.titleFor===linkId(M.link)?M.title:''});
   function check(){
     lines=parseScript(M.script); found=findVocab(lines,terms());
@@ -959,12 +1057,14 @@ function form(body){
     chips.replaceChildren(...(lines.length?found.map(f=>el('span',{class:f.lines.length?'':'none'},f.term+(f.lines.length?' '+f.lines.length+'×':' not in the script'))):[])); chips.hidden=!chips.children.length;
     const p=lines.length?plan():null, ready=!!(p&&linkId(M.link));
     nHint.textContent=M.type==='song'?(p?plural(p.slots.length,'gap')+', about one every '+Math.max(1,Math.round(spanOf(lines)/p.slots.length))+' seconds':'One gap every 30 seconds or so'):(p?plural(p.counts.length,'clip')+' of about '+time(Math.round(p.len/10)*10)+': '+p.counts.join(' + ')+' questions':'Clips of about '+time(CLIP[M.level][0])+', '+CLIP[M.level][1]+' questions in each');
-    copyB.disabled=!ready; copyB.title=ready?'':'Add the link and the script first'; if(see.open) pre.textContent=ready?makePrompt(p):'Add the YouTube link and the script first.';
+    if(M.type==='song'&&lines.length>4&&!fixNow()&&M.title&&M.titleFor===linkId(M.link)) autoFix(); else lyrics();
+    const busy=M.type==='song'&&!!fixNow()&&fixNow().state==='busy';
+    copyB.disabled=!ready||busy; copyB.title=busy?'Checking the lyrics':ready?'':'Add the link and the script first'; if(see.open) pre.textContent=ready?makePrompt(p):'Add the YouTube link and the script first.';
   }
   function prompt(){ check(); if(copyB.disabled) return null; M.plan=plan(); M.kept=''; M.bad=[]; M.good=0; probs.replaceChildren(); save(); return makePrompt(M.plan); }
   const copyB=btn('Copy the prompt','n',()=>{ const t=prompt(); if(t) copy(t,'Prompt copied. Paste it into any AI.'); });
   /* the AI buttons copy the prompt too, so the button above can be skipped */
-  const toAI=e=>{ const t=prompt(); if(!t){ e.preventDefault(); toast(linkId(link.value)?'Paste the script first.':'Paste the YouTube link first.'); (linkId(link.value)?script:link).focus(); return; } copyNow(t); toast('Prompt copied. Paste it in the AI.'); };
+  const toAI=e=>{ const t=prompt(); if(!t){ e.preventDefault(); if(fixNow()&&fixNow().state==='busy'){ toast('Checking the lyrics. One second.'); return; } toast(linkId(link.value)?'Paste the script first.':'Paste the YouTube link first.'); (linkId(link.value)?script:link).focus(); return; } copyNow(t); toast('Prompt copied. Paste it in the AI.'); };
   const pre=el('pre',{tabindex:'0'}), see=el('details',{ontoggle:()=>check()},el('summary',{},'See the prompt'),pre);
   const ans=area({id:'ans',placeholder:'14 | used to live | used to leave | refused to live',oninput:()=>{M.answer=ans.value;save();makeB.disabled=!ans.value.trim();}}); ans.value=M.answer;
   const makeB=btn('Make the activity','g',build,{disabled:!M.answer.trim()});
@@ -991,7 +1091,7 @@ function form(body){
       el('div',{class:'get'},main,el('span',{class:'hint'},'Didn’t work? Try'),tactiq,
         site('MiniWebTool','https://miniwebtool.com/youtube-transcript-generator/','Link copied. Paste it there, press Get transcript, choose English and copy.'),
         site('JDownloader','https://jdownloader.org/download/index','Link copied. Download only the English subtitles, then open the .srt here with Open file.')),
-      el('div',{class:'grow'},el('div',{class:'lrow'},el('label',{for:'script',id:'sl'},'Script with times'),el('button',{class:'more',type:'button',onclick:()=>file.click()},'Open file'),file),script),sHint),
+      el('div',{class:'grow'},el('div',{class:'lrow'},el('label',{for:'script',id:'sl'},'Script with times'),el('button',{class:'more',type:'button',onclick:()=>file.click()},'Open file'),file),script),sHint,lyr),
     col('3','AI',copyB,
       el('div',{class:'ais'},[['Claude','https://claude.ai/new'],['Gemini','https://gemini.google.com/app'],['ChatGPT','https://chatgpt.com/'],['DeepSeek','https://chat.deepseek.com/']].map(([t,u])=>el('a',{class:'k s',href:u,target:'_blank',rel:'noopener',title:'Copy the prompt and open '+t,onclick:toAI},t+' ↗'))),
       see,el('div',{class:'grow'},el('label',{for:'ans'},'Paste the AI’s answer'),ans),probs,makeB));
