@@ -78,7 +78,7 @@ a{color:var(--tube)}
 .tally i.yes{background:var(--ok);opacity:1;box-shadow:0 0 8px var(--ok1)}
 .tally i.late{background:var(--ok);opacity:.4}
 .head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px}
-.head p{font-weight:600}
+.head p{font-weight:600}.head .flat{white-space:nowrap}
 .head p.no{color:var(--bad);text-shadow:0 0 12px var(--bad1);font-family:"Tilt Neon",Figtree,sans-serif;font-size:24px;font-weight:400}
 .head p.yes{color:var(--ok)}
 .opts{display:grid;gap:9px;grid-auto-rows:minmax(50px,auto)}
@@ -208,11 +208,18 @@ a{color:var(--tube)}
 .say.end{align-items:stretch}.say.end .score,.say.end .sub{text-align:center}
 .score{font-size:clamp(46px,13vw,92px);padding:0;line-height:1.1}
 .sub{color:var(--dim);padding-bottom:8px}
-.flawless{font:400 clamp(38px,11.5vw,84px)/1.05 "Tilt Neon",Figtree,sans-serif;text-align:center;color:var(--ok);text-shadow:0 0 22px var(--ok1),0 0 50px var(--ok1);animation:strike .9s steps(1)}
 .say.end.full{justify-content:center}
+.vd{font:400 clamp(27px,8vw,40px)/1.1 "Tilt Neon",Figtree,sans-serif;text-align:center;color:var(--tube);text-shadow:0 0 18px var(--g1)}
+.vd.best,.vd.good{color:var(--ok);text-shadow:0 0 20px var(--ok1),0 0 44px var(--ok1)}.vd.best{animation:strike .9s steps(1)}
+.vd.aw{color:var(--ink);text-shadow:none}
+.vd.big1{font-size:clamp(34px,10.5vw,60px)}.vd.big1.best{font-size:clamp(38px,11.5vw,84px)}
+.res{grid-row:span 3;display:flex;flex-direction:column;justify-content:center;gap:8px;text-align:center}
+.ln2{color:var(--dim)}.ln2 b{color:var(--tube);font:400 1.5em/1 "Tilt Neon",Figtree,sans-serif}
+.share{width:100%;min-height:52px;font:400 23px/1.15 "Tilt Neon",Figtree,sans-serif}
+.ends{display:grid;grid-template-columns:1.35fr 1fr;gap:10px}.ends .tube{font:400 21px/1.15 "Tilt Neon",Figtree,sans-serif;padding:8px 10px}
 .boom{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
-@media(orientation:landscape){.score{font-size:clamp(34px,5.4vw,88px)}.flawless{font-size:clamp(32px,4.6vw,78px)}.whole{font-size:clamp(20px,2.6vw,42px)}}
-@media(max-height:480px){.hud{font-size:16px}.gist{display:none}}
+@media(orientation:landscape){.score{font-size:clamp(34px,5.4vw,88px)}.vd{font-size:clamp(24px,3vw,44px)}.vd.big1{font-size:clamp(26px,3.6vw,60px)}.vd.big1.best{font-size:clamp(30px,4.6vw,78px)}.whole{font-size:clamp(20px,2.6vw,42px)}}
+@media(max-height:480px){.res{gap:3px}.share{min-height:42px;font-size:19px}.hud{font-size:16px}.gist{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -697,7 +704,42 @@ function confetti(big){
     x.clearRect(0,0,W,H); P.forEach(p=>{ p.vy+=H*.00035*k; p.vx*=.99; p.vy*=.985; p.x+=p.vx*k; p.y+=p.vy*k; p.r+=p.s*k; x.save(); x.translate(p.x,p.y); x.rotate(p.r); x.fillStyle=p.k; x.fillRect(-p.w/2,-p.h/2*Math.abs(Math.cos(p.r*2)),p.w,p.h*Math.abs(Math.cos(p.r*2))); x.restore(); });
     if(c.isConnected&&el<(big?6500:4500)) requestAnimationFrame(f); else c.remove(); })(t0);
 }
-function showPlay(act,back){
+/* the message at the end, by the share of gaps that were right first time */
+function verdict(right,all){ const p=all?right/all:0; return p===1?{t:'Flawless victory!',c:'best',party:2}:p>=.8?{t:'Very good!',c:'good',party:1}:p>=.5?{t:'Nice!',c:'nice',party:1}:{t:'Aw… try again?',c:'aw',party:0}; }
+/* the picture that students share: 1080 × 1080, drawn by the page */
+async function scoreCard(o){
+  try{ await Promise.all(['100px Anton','100px "Tilt Neon"','600 40px Figtree'].map(f=>document.fonts.load(f,'ListeningXL 0123'))); }catch(e){}
+  const c=el('canvas',{width:1080,height:1080}), x=c.getContext('2d'), col={best:'#93d1a7',good:'#93d1a7',nice:'#97b9cf',aw:'#e8c07a'}[o.v.c];
+  const put=(t,y,font,size,fill,glow,max)=>{ let z=size; do{ x.font=font.replace('$',z); z-=4; }while(x.measureText(t).width>(max||940)&&z>20); x.fillStyle=fill; x.shadowColor=glow||'transparent'; x.shadowBlur=glow?46:0; x.fillText(t,540,y); if(glow) x.fillText(t,540,y); x.shadowBlur=0; };
+  x.fillStyle='#171c28'; x.fillRect(0,0,1080,1080); x.textAlign='center'; x.textBaseline='alphabetic';
+  if(o.v.party){ let s=7; const rnd=()=>(s=(s*16807)%2147483647)/2147483647, k=['#97b9cf','#93d1a7','#f1f4ff','#e8c07a','#d99ab5','#79a8ff']; for(let i=0;i<(o.v.party>1?110:64);i++){ const side=rnd()<.5, px=side?rnd()*170:1080-rnd()*170, py=250+rnd()*800; x.save(); x.translate(px,py); x.rotate(rnd()*6); x.globalAlpha=.55+rnd()*.45; x.fillStyle=k[i%6]; x.fillRect(-8,-12,12+rnd()*10,18*(.35+rnd()*.65)); x.restore(); } }
+  x.fillStyle='#79a8ff'; x.fillRect(0,0,1080,222); put('LISTENINGXL',182,'$px Anton',178,'#0b0e18');
+  put(o.v.t,392,'$px "Tilt Neon"',136,col,col,880); put(String(o.pts),660,'$px "Tilt Neon"',270,'#97b9cf','#97b9cf',820);
+  put('points',728,'$px "Tilt Neon"',58,'#97b9cf'); put(o.right+' of '+o.marks.length+' right first time',806,'600 $px Figtree',42,'#e4e9f1',null,760);
+  const n=o.marks.length, w=700, g=Math.min(12,w/n*.25), bw=(w-g*(n-1))/n; o.marks.forEach((m,i)=>{ x.fillStyle=m?'#93d1a7':'#434e63'; x.fillRect(190+i*(bw+g),846,bw,14); });
+  if(o.title){ x.font='600 38px Figtree'; const W=o.title.split(/\s+/), L=['']; W.forEach(q=>{ const t=(L[L.length-1]+' '+q).trim(); if(x.measureText(t).width>700&&L[L.length-1]) L.push(q); else L[L.length-1]=t; }); if(L.length>2){ L.length=2; L[1]=L[1].slice(0,40).trim()+'…'; } L.forEach((t,i)=>put(t,(L.length>1?946:968)+i*50,'600 $px Figtree',38,'#98a4b8',null,700)); }
+  return new Promise(ok=>c.toBlob(ok,'image/png'));
+}
+/* two taps: the picture first, then the link as its own message */
+function shareButton(o){
+  const link=o.src&&online?Promise.resolve(home()+o.src):pack(writeActivity(o.act)).then(p=>home()+'#a='+p); let file=null, url='', step=0;
+  link.then(u=>url=u); const ready=scoreCard(o).then(b=>file=new File([b],'listeningxl-score.png',{type:'image/png'}));
+  const b=el('button',{class:'tube full share',type:'button',onclick:tap},'Share my score');
+  const set=n=>{ step=n; b.textContent=n?'Send the exercise':'Share my score'; };
+  function keep(){ const u=URL.createObjectURL(file), a=el('a',{href:u,download:file.name}); document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),8000); }
+  async function tap(){
+    if(!file) await ready; if(!url) await link;
+    if(step===0){
+      if(navigator.canShare&&navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file]}); set(1); return; }catch(e){ if(e.name==='AbortError') return; } }
+      keep(); await copy(url,'Picture saved. The link to the exercise is copied too.'); return;
+    }
+    const text='Can you beat my '+o.pts+' points? '+url;
+    if(navigator.share){ try{ await navigator.share({text}); set(0); return; }catch(e){ if(e.name==='AbortError') return; } }
+    await copy(text,'Link copied. Paste it in your chat.'); set(0);
+  }
+  return b;
+}
+function showPlay(act,back,src){
   if(stopPlay) stopPlay();
   document.title=(act.title?act.title+' – ':'')+'ListeningXL';
   const song=act.type==='song', predict=act.mode==='predict';
@@ -712,7 +754,7 @@ function showPlay(act,back){
   document.body.replaceChildren(root);
 
   /* phases: ready, whole (a clip from beginning to end), step (waiting for a button), play, ask, replay, wait, rest, between, hear, done */
-  let P=null,phase='ready',bi=0,cur=null,settle=null,replayStop=0,askedAt=0,ended=false,shown='',timer,startHint,subs=false,fresh=null,first=false,pts=0,streak=0,bar=null;
+  let P=null,phase='ready',bi=0,cur=null,settle=null,replayStop=0,askedAt=0,ended=false,shown='',timer,startHint,subs=false,fresh=null,first=false,pts=0,streak=0,bar=null,party=false;
   const B=()=>act.blocks[bi], pend=()=>qs.find(q=>q.bi===bi&&!q.done), from=b=>Math.max(0,b[0].start-.4), till=b=>lineEnd(b,b.length-1)-.05, left=()=>act.blocks.length-bi-1;
   const lead=q=>{ const b=act.blocks[q.bi]; return song?b[q.li].start-1.2:b[q.w[0]].start-.4; };
   const qOf=p=>qs.find(q=>q.p===p);
@@ -774,16 +816,17 @@ function showPlay(act,back){
     if(o!==q.p.right){ q.bad.add(o); q.first=false; streak=0; setMult('down'); options(); say1('Try again','no'); return; }
     q.done=true; let gain=0;
     if(q.first===null){ q.first=true; const m=multOf(streak); gain=POINTS*m; streak++; count(ptsEl,pts,pts+gain,600); pts+=gain; setMult(multOf(streak)>m?'up':''); }
-    options(); cur=null; bars(); fresh=q; show(q); fresh=null; say1(gain?'':'That’s it!','yes'); if(gain) msg.append(el('span',{class:'gain'},'+'+gain)); tool.replaceChildren();
+    options(); cur=null; if(song&&!pend()) celebrate(); bars(); fresh=q; show(q); fresh=null; say1(gain?'':'That’s it!','yes'); if(gain) msg.append(el('span',{class:'gain'},'+'+gain)); tool.replaceChildren();
     const was=phase; phase='wait';
     setTimeout(()=>{ if(phase!=='wait') return;
       const n=pend(), t=P.getCurrentTime();
       if(!predict&&n&&(song?n.li===q.li:n.stop<=t+.1)){ ask(n); return; }
       if(!n&&ended){ song?finish():predict?endRest():between(); return; }
       if(!n&&!song&&!predict){ between(); return; }
+      if(!n&&song){ outro(); return; }
       idle(); say1('');
       if(!n&&!song){ phase='rest'; replayStop=lineEnd(B(),q.w[1])+.2; }
-      else { phase='play'; if(!n) toolBtn('See my score',finish); else toolBtn('Listen again',()=>{ if(phase==='play') go(lead(q)); }); }
+      else { phase='play'; toolBtn('Listen again',()=>{ if(phase==='play') go(lead(q)); }); }
       if(was==='ask'||P.getPlayerState()!==PLAYING) P.playVideo();
     },900);
   }
@@ -791,14 +834,24 @@ function showPlay(act,back){
   /* "Listen again" while the question is open */
   function replay(){ if(!cur) return; const b=B(),l=b[cur.li]; replayStop=cur.stop; phase='replay';
     go(song&&predict?(cur.li>0?b[Math.max(0,cur.li-2)].start:Math.max(0,l.start-5)):lead(cur)); }
+  /* ---- the end ---- */
+  const firsts=()=>qs.filter(q=>q.first).length;
+  function celebrate(){ if(party) return; party=true; const v=verdict(firsts(),qs.length); if(v.party) confetti(v.party>1); }
+  let shareB=null; const share=()=>shareB||(shareB=shareButton({v:verdict(firsts(),qs.length),pts,right:firsts(),marks:qs.map(q=>q.first),title:act.title,act,src}));
+  /* songs: the result comes with the last answer, and the music goes on */
+  function outro(){
+    phase='play'; const v=verdict(firsts(),qs.length), n=el('b',{},'0'); say1('Enjoy the song!'); if(firsts()<qs.length) toolBtn('See my mistakes',finish); else tool.replaceChildren();
+    opts.replaceChildren(el('div',{class:'res'},el('p',{class:'vd '+v.c},v.t),el('p',{class:'ln2'},n,' points, '+firsts()+' of '+qs.length+' right first time'),share())); count(n,0,pts,1200);
+    if(P.getPlayerState()!==PLAYING) P.playVideo();
+  }
   function finish(){
-    P.pauseVideo(); phase='done'; cur=null; const right=qs.filter(q=>q.first).length, miss=qs.filter(q=>!q.first), perfect=!miss.length;
-    bars(); tool.replaceChildren(); say1(perfect?'':'Listen again to the lines you missed.');
-    const total=el('p',{class:'score'},'0'); say.className='say end'+(perfect?' full':'');
-    say.replaceChildren(...(perfect?[el('p',{class:'flawless'},'Flawless victory!')]:[]),total,el('p',{class:'sub'},'points, with '+right+' of '+qs.length+' right first time'),...miss.map(q=>{ const b=act.blocks[q.bi],l=b[q.li];
+    P.pauseVideo(); phase='done'; cur=null; const right=firsts(), miss=qs.filter(q=>!q.first), v=verdict(right,qs.length), again=party;
+    bars(); tool.replaceChildren(); say1(miss.length?'Listen again to the lines you missed.':'');
+    const total=el('p',{class:'score'},'0'); say.className='say end'+(miss.length?'':' full');
+    say.replaceChildren(el('p',{class:'vd big1 '+v.c},v.t),total,el('p',{class:'sub'},'points, with '+right+' of '+qs.length+' right first time'),...miss.map(q=>{ const b=act.blocks[q.bi],l=b[q.li];
       return el('div',{class:'miss'},el('span',{},l.parts.map(p=>p.t!==undefined?p.t:el('mark',{},p.right))),el('button',{class:'flat',type:'button',onclick:()=>{ replayStop=song?lineEnd(b,q.li)+.35:lineEnd(b,q.w[1])+.1; phase='hear'; go(lead(q)); }},'Hear it')); }));
-    say.scrollTop=0; count(total,0,pts,1500); if(pts) confetti(perfect);
-    opts.classList.add('slim'); big('Play again',()=>{ clearInterval(timer); showPlay(act,back); });
+    say.scrollTop=0; if(again) total.textContent=pts; else count(total,0,pts,1500); celebrate();
+    opts.className='opts slim'; opts.replaceChildren(el('div',{class:'ends'},share(),el('button',{class:'tube',type:'button',onclick:()=>{ clearInterval(timer); showPlay(act,back,src); }},'Play again')));
   }
 
   /* ---- following the video ---- */
@@ -1009,7 +1062,7 @@ function broken(t){ document.body.replaceChildren(el('main',{class:'make'},el('h
 async function boot(){
   const h=location.hash.match(/^#a=(.+)$/), f=new URLSearchParams(location.search).get('a');
   if(h){ try{ const r=readActivity(unpack(decodeURIComponent(h[1]))); if(!r.ok) throw 0; return showPlay(r.act); }catch(e){ return broken('This link is incomplete. Ask your teacher to send it again, and open it by tapping the whole link.'); } }
-  if(f){ try{ const u=new URL(f,location.href); if(u.origin!==location.origin||!/\.(md|txt)$/i.test(u.pathname)) throw 0; const x=await fetch(u); if(!x.ok) throw 0; const r=readActivity(await x.text()); if(!r.ok) return broken(r.errors.join(' ')); return showPlay(r.act); }catch(e){ return broken('The activity file could not be opened. Check its name in the address.'); } }
+  if(f){ try{ const u=new URL(f,location.href); if(u.origin!==location.origin||!/\.(md|txt)$/i.test(u.pathname)) throw 0; const x=await fetch(u); if(!x.ok) throw 0; const r=readActivity(await x.text()); if(!r.ok) return broken(r.errors.join(' ')); return showPlay(r.act,null,'?a='+encodeURIComponent(f)); }catch(e){ return broken('The activity file could not be opened. Check its name in the address.'); } }
   showMake();
 }
 addEventListener('hashchange',boot);
