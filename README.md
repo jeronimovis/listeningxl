@@ -14,7 +14,7 @@
 
 ---
 
-The song plays, it stops, and three options appear. What did they say? If your students get it right, the song goes on and the points add up. If they get it wrong, they listen again.
+The song plays with some words missing and three options on the screen. If your students choose the right one in time, the song never stops. If they need longer, it stops and waits. If they get it wrong, they listen again.
 
 You make the activity in your browser and send it as a link. Students open it on their phones and play. They don't need an account or an app.
 
@@ -35,7 +35,9 @@ The [help page](https://jeronimovis.github.io/listeningxl/reference.html) shows 
 - **Spoken videos** (interviews, news, talks, vlogs) become clips. Students hear the whole clip first, then hear it again and answer.
 - **Before listening:** the video can also stop before the words, so students guess what comes next.
 - **Your own vocabulary:** write the words you want to practise and it looks for them in the video.
-- **Points:** two right answers in a row and the multiplier goes up. One mistake and it goes back to ×1. A perfect game is a *Flawless victory!*
+- **Slower:** students can hear a difficult part again at 75% speed, or slow down the whole video. The double points are only for normal speed.
+- **On the fly:** the options are there while the video plays. If students choose the right one in time, the video doesn't stop, the points count double and the multiplier goes up every time.
+- **Points:** if they wait for the video to stop, the multiplier goes up every two right answers. One mistake and it goes back to ×1. A perfect game is a *Flawless victory!* If the video never stopped, it's *Unstoppable!*
 - **Sharing:** students can send a picture of their score, and the exercise, to their friends.
 - Works on phones and computers, in dark and light mode.
 
