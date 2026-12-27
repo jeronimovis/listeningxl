@@ -121,7 +121,7 @@ a{color:var(--tube)}
 .mast nav{display:flex;align-items:center;gap:4px;align-self:flex-start}
 .mast nav button{min-height:44px;padding:6px 16px;border:0;background:none;color:var(--on);font-weight:700;font-size:17px}
 .mast nav [aria-selected=true]{background:var(--on);color:var(--neon)}
-.mast nav .icon{padding:0;border:0;width:44px}
+.mast nav .icon{padding:0;border:0;width:44px;height:44px;color:var(--on)}.mast nav .icon svg{width:22px;height:22px}
 .mast nav button:focus-visible{outline-color:var(--on)}
 .cols{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .cols.wide{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr);grid-row:auto}
@@ -159,7 +159,7 @@ a{color:var(--tube)}
 .make .more{background:none;border:0;padding:4px 0;min-height:36px;display:inline-flex;align-items:center;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:.25em}
 .make .lrow{display:flex;justify-content:space-between;align-items:center;gap:10px}.make .lrow label{margin:0}
 .grow{flex:1;display:flex;flex-direction:column;min-height:170px}.grow textarea{flex:1;min-height:120px}
-.ais{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.make .ais a.k{padding:6px 4px;font-size:15px}
+.ais{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.make .ais a.k{padding:6px 2px;font-size:15px;white-space:nowrap}
 .make .pv{border-radius:0}
 .chips{display:flex;flex-wrap:wrap;gap:5px}.chips span{background:var(--box);border:0;border-radius:0;padding:3px 9px;font-weight:600;font-size:15px;color:var(--yes)}.chips span.none{color:var(--no)}
 .probs{background:var(--box);border:0;border-left:0;border-top:4px solid var(--no);padding:12px 14px}.probs ul{margin:6px 0 10px;padding-left:20px}
@@ -349,12 +349,15 @@ const LEVELS={
 /* spoken videos: length of a clip in seconds, and questions for each clip */
 const CLIP={A1:[30,3],A2:[45,3],B1:[60,4],B2:[90,4],C1:[120,5],C2:[150,5]};
 const spanOf=ls=>ls.length?ls[ls.length-1].start-ls[0].start:0;
-/* songs: about one gap every fifteen seconds */
-const autoN=(type,ls)=>type==='song'?(ls.length?Math.max(5,Math.min(20,Math.round(spanOf(ls)/15))):13):10;
+/* default number of questions. Songs: one gap every thirty seconds of lyrics (8 until there is a script). Spoken videos: by level */
+const SPOKEN_N={A1:4,A2:6,B1:8,B2:8,C1:10,C2:10};
+const autoN=(type,ls,level)=>type==='song'?(ls.length?Math.max(3,Math.min(20,Math.floor(spanOf(ls)/30))):8):SPOKEN_N[level];
 
 /* where the gaps of a song go: evenly spaced, music first, and the last two near the end of the lyrics */
 function songSlots(ls,n,found){
-  let L=ls.map((_,i)=>i).filter(i=>words(ls[i].text).length>2); if(L.length<n) L=ls.map((_,i)=>i).filter(i=>words(ls[i].text).length>1); if(!L.length) return [];
+  /* "oh oh oh" and "la la la" are for singing along */
+  const says=(i,m)=>words(ls[i].text).filter(w=>!/^(o+h*|u+h*|a+h*|e+h*|m+|h+m+|(la)+|(na)+|(da)+|(do+)|ye+ah*|he+y+|wo+a*h*|who+a*)$/.test(w)).length>m;
+  let L=ls.map((_,i)=>i).filter(i=>says(i,2)); if(L.length<n) L=ls.map((_,i)=>i).filter(i=>says(i,1)); if(!L.length) return [];
   const S=i=>ls[i].start, t0=S(L[0]), te=S(L[L.length-1]), span=te-t0;
   if(n<4||span<20){ const out=[]; const m=Math.min(n,L.length); for(let q=0;q<m;q++) out.push({at:S(L[Math.floor((q+.5)*L.length/m)]),lines:[L[Math.floor((q+.5)*L.length/m)]]}); return out; }
   const sp=span/n, prev=te-Math.max(7,Math.min(14,sp)), first=t0+Math.min(10,Math.max(4,sp*.6)), m=n-2, step=(prev-first)/m, out=[];
@@ -668,7 +671,10 @@ const home=()=>online?location.href.split(/[?#]/)[0].replace(/index\.html$/,''):
 function setTheme(t,save){ document.documentElement.dataset.theme=t; if(save) store.set('listeningxl-theme',t); }
 setTheme(store.get('listeningxl-theme')||DEFAULT_THEME);
 const themeBtn=()=>el('button',{class:'flat icon',type:'button','aria-label':'Switch between light and dark',title:'Light or dark',onclick:()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark',true)},svg('M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z'));
+const helpBtn=()=>el('a',{class:'flat icon help',href:'reference.html',target:'_blank',rel:'noopener','aria-label':'Help',title:'Help'},svg('M9.2 9a2.9 2.9 0 1 1 4.3 2.6c-1 .5-1.5 1.1-1.5 2.2|M12 17.4v.1|M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z'));
 function toast(t){ $$('.toast').forEach(x=>x.remove()); const e=el('div',{class:'toast',role:'status'},t); document.body.append(e); setTimeout(()=>e.remove(),2600); }
+/* copies at once, so it still works when the same click opens another tab */
+function copyNow(text){ const a=el('textarea',{readonly:true,style:'position:fixed;top:0;opacity:0'}); a.value=text; document.body.append(a); a.select(); a.setSelectionRange(0,text.length); let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} a.remove(); if(!ok) try{ navigator.clipboard.writeText(text); }catch(e){} }
 async function copy(text,msg){ try{ await navigator.clipboard.writeText(text); }catch(e){ const a=el('textarea',{style:'position:fixed;opacity:0'}); a.value=text; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } toast(msg); }
 
 /* ---------- YouTube ---------- */
@@ -893,7 +899,7 @@ function showPlay(act,back,src){
 
 /* ---------- making an activity ---------- */
 const linkId=s=>/[\/=]/.test(s)?ytId(s):null;      /* a typed 11-letter word is a search, so only full links count */
-const blank=()=>({view:'make',link:'',title:'',titleFor:'',type:'song',level:'B1',mode:'listen',n:13,nSet:false,vocab:'',script:'',answer:'',kept:'',plan:null,bad:[],good:0,code:''});
+const blank=()=>({view:'make',link:'',title:'',titleFor:'',type:'song',level:'B1',mode:'listen',n:8,nSet:false,vocab:'',script:'',answer:'',kept:'',plan:null,bad:[],good:0,code:''});
 let M=blank(), tab='make';
 try{ const d=JSON.parse(store.get('listeningxl-draft',session())); if(d) M=Object.assign(blank(),d); }catch(e){}
 const save=()=>store.set('listeningxl-draft',JSON.stringify(M),session());
@@ -909,7 +915,7 @@ function showMake(){
   const check=tab==='make'&&M.view==='check', body=el('div',{class:'cols'+(tab==='make'&&!check?'':' wide')});
   const t=(k,txt)=>el('button',{type:'button',role:'tab','aria-selected':String(tab===k),onclick:()=>{tab=k;showMake();}},txt);
   document.body.replaceChildren(el('main',{class:'make'},
-    el('header',{class:'mast'+(check||tab==='open'?' low':'')},el('h1',{},'ListeningXL'),el('nav',{},el('span',{role:'tablist'},t('make','Create'),t('open','Open')),el('span',{class:'sp'}),btn('New','',()=>{ if((M.link||M.script||M.code)&&!confirm('Start a new activity? This clears everything here.')) return; M=blank(); tab='make'; save(); showMake(); },{class:''}),themeBtn())),
+    el('header',{class:'mast'+(check||tab==='open'?' low':'')},el('h1',{},'ListeningXL'),el('nav',{},el('span',{role:'tablist'},t('make','Create'),t('open','Open')),el('span',{class:'sp'}),btn('New','',()=>{ if((M.link||M.script||M.code)&&!confirm('Start a new activity? This clears everything here.')) return; M=blank(); tab='make'; save(); showMake(); },{class:''}),helpBtn(),themeBtn())),
     !online&&el('p',{class:'warn'},'You opened this from your computer, where YouTube may refuse to play. ',el('a',{href:ONLINE_URL},'Open the online version'),'. Student links made here work: they open online.'),body));
   if(tab==='open') openView(body); else if(check) checkView(body); else form(body);
   scrollTo(0,0);
@@ -947,15 +953,18 @@ function form(body){
   const plan=()=>makePlan({type:M.type,level:M.level,mode:M.mode,n:M.n,lines,found,video:linkId(M.link),title:M.titleFor===linkId(M.link)?M.title:''});
   function check(){
     lines=parseScript(M.script); found=findVocab(lines,terms());
-    if(!M.nSet){ M.n=autoN(M.type,lines); if(document.activeElement!==num) num.value=M.n; }
+    if(!M.nSet){ M.n=autoN(M.type,lines,M.level); if(document.activeElement!==num) num.value=M.n; }
     sHint.className='hint'+(M.script.trim()&&!lines.length?' no':lines.length?' yes':'');
     sHint.textContent=lines.length?plural(lines.length,'line')+', from '+fmt(lines[0].start)+' to '+fmt(lines[lines.length-1].start):M.script.trim()?'No times found. Each line needs one, like 0:12.':'Copy it with its times.';
     chips.replaceChildren(...(lines.length?found.map(f=>el('span',{class:f.lines.length?'':'none'},f.term+(f.lines.length?' '+f.lines.length+'×':' not in the script'))):[])); chips.hidden=!chips.children.length;
     const p=lines.length?plan():null, ready=!!(p&&linkId(M.link));
-    nHint.textContent=M.type==='song'?(p?plural(p.slots.length,'gap')+', about one every '+Math.max(1,Math.round(spanOf(lines)/p.slots.length))+' seconds':'About one gap every 15 seconds'):(p?plural(p.counts.length,'clip')+' of about '+time(Math.round(p.len/10)*10)+': '+p.counts.join(' + ')+' questions':'Clips of about '+time(CLIP[M.level][0])+', '+CLIP[M.level][1]+' questions in each');
+    nHint.textContent=M.type==='song'?(p?plural(p.slots.length,'gap')+', about one every '+Math.max(1,Math.round(spanOf(lines)/p.slots.length))+' seconds':'One gap every 30 seconds or so'):(p?plural(p.counts.length,'clip')+' of about '+time(Math.round(p.len/10)*10)+': '+p.counts.join(' + ')+' questions':'Clips of about '+time(CLIP[M.level][0])+', '+CLIP[M.level][1]+' questions in each');
     copyB.disabled=!ready; copyB.title=ready?'':'Add the link and the script first'; if(see.open) pre.textContent=ready?makePrompt(p):'Add the YouTube link and the script first.';
   }
-  const copyB=btn('Copy the prompt','n',()=>{ check(); M.plan=plan(); M.kept=''; M.bad=[]; M.good=0; probs.replaceChildren(); save(); copy(makePrompt(M.plan),'Prompt copied. Paste it into any AI.'); });
+  function prompt(){ check(); if(copyB.disabled) return null; M.plan=plan(); M.kept=''; M.bad=[]; M.good=0; probs.replaceChildren(); save(); return makePrompt(M.plan); }
+  const copyB=btn('Copy the prompt','n',()=>{ const t=prompt(); if(t) copy(t,'Prompt copied. Paste it into any AI.'); });
+  /* the AI buttons copy the prompt too, so the button above can be skipped */
+  const toAI=e=>{ const t=prompt(); if(!t){ e.preventDefault(); toast(linkId(link.value)?'Paste the script first.':'Paste the YouTube link first.'); (linkId(link.value)?script:link).focus(); return; } copyNow(t); toast('Prompt copied. Paste it in the AI.'); };
   const pre=el('pre',{tabindex:'0'}), see=el('details',{ontoggle:()=>check()},el('summary',{},'See the prompt'),pre);
   const ans=area({id:'ans',placeholder:'14 | used to live | used to leave | refused to live',oninput:()=>{M.answer=ans.value;save();makeB.disabled=!ans.value.trim();}}); ans.value=M.answer;
   const makeB=btn('Make the activity','g',build,{disabled:!M.answer.trim()});
@@ -984,7 +993,7 @@ function form(body){
         site('JDownloader','https://jdownloader.org/download/index','Link copied. Download only the English subtitles, then open the .srt here with Open file.')),
       el('div',{class:'grow'},el('div',{class:'lrow'},el('label',{for:'script',id:'sl'},'Script with times'),el('button',{class:'more',type:'button',onclick:()=>file.click()},'Open file'),file),script),sHint),
     col('3','AI',copyB,
-      el('div',{class:'ais'},[['Claude','https://claude.ai/new'],['Gemini','https://gemini.google.com/app'],['ChatGPT','https://chatgpt.com/'],['DeepSeek','https://chat.deepseek.com/']].map(([t,u])=>el('a',{class:'k s',href:u,target:'_blank',rel:'noopener'},t))),
+      el('div',{class:'ais'},[['Claude','https://claude.ai/new'],['Gemini','https://gemini.google.com/app'],['ChatGPT','https://chatgpt.com/'],['DeepSeek','https://chat.deepseek.com/']].map(([t,u])=>el('a',{class:'k s',href:u,target:'_blank',rel:'noopener',title:'Copy the prompt and open '+t,onclick:toAI},t+' ↗'))),
       see,el('div',{class:'grow'},el('label',{for:'ans'},'Paste the AI’s answer'),ans),probs,makeB));
   levels(); video(); check();
 }
