@@ -662,7 +662,7 @@ function buildActivity(plan,qs,clips){
 }
 /* ---------- points: 7 for each right answer, times a multiplier that grows every two ---------- */
 /* points for one answer. On the fly (before the video stops) they count double and the multiplier goes up by 1 each time; after the stop, by 1 every two */
-const POINTS=7, FLY=2;
+const POINTS=7, FLY=2, waiting=n=>{ let p=0; for(let i=0;i<n;i++) p+=POINTS*(1+Math.floor(i/2)); return p; };
 function writeActivity(a){
   let s='# '+(a.title||'Listening activity')+'\nvideo: https://youtu.be/'+a.video+'\ntype: '+a.type+'\nmode: '+a.mode+'\n'+(a.question?'question: '+a.question+'\n':'');
   a.blocks.forEach((b,i)=>{ s+=i&&a.type!=='song'?'\n---\n':'\n';
@@ -793,23 +793,23 @@ const ENDED=0,PLAYING=1,PAUSED=2,BUFFER=3;
 let stopPlay=null;
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
-function confetti(big,gold){
+function confetti(big,gold,long){
   if(calm()) return; const c=el('canvas',{class:'boom','aria-hidden':'true'}), x=c.getContext('2d'), d=Math.min(2,devicePixelRatio||1); document.body.append(c); c.width=innerWidth*d; c.height=innerHeight*d;
   const col=gold?['#ffc94d','#ffe08a','#ffb020','#fff3cf','#f1f4ff','#79a8ff']:['#97b9cf','#93d1a7','#f1f4ff','#e8c07a','#d99ab5','#79a8ff'], W=c.width, H=c.height, P=[], add=(n,px,py,dir)=>{ for(let i=0;i<n;i++){ const a=dir+(Math.random()-.5)*1.5, v=(.5+Math.random())*H*.021; P.push({x:px*W,y:py*H,vx:Math.cos(a)*v*.75,vy:Math.sin(a)*v,w:(5+Math.random()*7)*d,h:(8+Math.random()*9)*d,r:Math.random()*6,s:(Math.random()-.5)*.3,k:col[i%col.length]}); } };
-  const shots=gold?[[0,.05,.95,-1.1],[0,.95,.95,-2.04],[500,.5,.8,-1.57],[1000,.2,.9,-1.3],[1000,.8,.9,-1.84],[1700,.35,.85,-1.5],[1700,.65,.85,-1.64],[2500,.05,.95,-1.1],[2500,.95,.95,-2.04]]:big?[[0,.05,.95,-1.1],[0,.95,.95,-2.04],[650,.5,.8,-1.57],[1300,.2,.9,-1.3],[1300,.8,.9,-1.84]]:[[0,.05,.95,-1.1],[0,.95,.95,-2.04]], n=big?110:80;
+  const shots=long?[[0,.05,.95,-1.1],[0,.95,.95,-2.04],[500,.5,.8,-1.57],[1000,.2,.9,-1.3],[1000,.8,.9,-1.84],[1700,.35,.85,-1.5],[1700,.65,.85,-1.64],[2500,.05,.95,-1.1],[2500,.95,.95,-2.04]]:big?[[0,.05,.95,-1.1],[0,.95,.95,-2.04],[650,.5,.8,-1.57],[1300,.2,.9,-1.3],[1300,.8,.9,-1.84]]:[[0,.05,.95,-1.1],[0,.95,.95,-2.04]], n=big?110:80;
   const t0=performance.now(); let last=t0; (function f(t){ const el=t-t0, k=Math.min(3,(t-last)/16.7); last=t; while(shots.length&&shots[0][0]<=el){ const q=shots.shift(); add(n,q[1],q[2],q[3]); }
     x.clearRect(0,0,W,H); P.forEach(p=>{ p.vy+=H*.00035*k; p.vx*=.99; p.vy*=.985; p.x+=p.vx*k; p.y+=p.vy*k; p.r+=p.s*k; x.save(); x.translate(p.x,p.y); x.rotate(p.r); x.fillStyle=p.k; x.fillRect(-p.w/2,-p.h/2*Math.abs(Math.cos(p.r*2)),p.w,p.h*Math.abs(Math.cos(p.r*2))); x.restore(); });
-    if(c.isConnected&&el<(gold?8000:big?6500:4500)) requestAnimationFrame(f); else c.remove(); })(t0);
+    if(c.isConnected&&el<(long?8000:big?6500:4500)) requestAnimationFrame(f); else c.remove(); })(t0);
 }
-/* the message at the end, by the share of gaps that were right first time */
-function verdict(right,all,fly){ const p=all?right/all:0; return all&&fly===all?{t:'Unstoppable!',c:'epic',party:2}:p===1?{t:'Flawless victory!',c:'best',party:2}:p>=.8?{t:'Very good!',c:'good',party:1}:p>=.5?{t:'Nice!',c:'nice',party:1}:{t:'Aw… try again?',c:'aw',party:0}; }
+/* the message at the end, by the share of gaps that were right first time. Spectacular: a mistake or two, but more points than a perfect game played by waiting */
+function verdict(right,all,fly,pts){ const p=all?right/all:0; return all&&fly===all?{t:'Unstoppable!',c:'epic',party:2}:p===1?{t:'Flawless victory!',c:'best',party:2}:p>=.8&&pts>waiting(all)?{t:'Spectacular!',c:'epic spec',party:2}:p>=.8?{t:'Very good!',c:'good',party:1}:p>=.5?{t:'Nice!',c:'nice',party:1}:{t:'Aw… try again?',c:'aw',party:0}; }
 /* the picture that students share: 1080 × 1080, drawn by the page */
 async function scoreCard(o){
   try{ await Promise.all(['100px Anton','100px "Tilt Neon"','600 40px Figtree'].map(f=>document.fonts.load(f,'ListeningXL 0123'))); }catch(e){}
-  const c=el('canvas',{width:1080,height:1080}), x=c.getContext('2d'), col={epic:'#ffc94d',best:'#93d1a7',good:'#93d1a7',nice:'#97b9cf',aw:'#e8c07a'}[o.v.c];
+  const c=el('canvas',{width:1080,height:1080}), x=c.getContext('2d'), col={epic:'#ffc94d',best:'#93d1a7',good:'#93d1a7',nice:'#97b9cf',aw:'#e8c07a'}[o.v.c.split(' ')[0]];
   const put=(t,y,font,size,fill,glow,max)=>{ let z=size; do{ x.font=font.replace('$',z); z-=4; }while(x.measureText(t).width>(max||940)&&z>20); x.fillStyle=fill; x.shadowColor=glow||'transparent'; x.shadowBlur=glow?46:0; x.fillText(t,540,y); if(glow) x.fillText(t,540,y); x.shadowBlur=0; };
   x.fillStyle='#171c28'; x.fillRect(0,0,1080,1080); x.textAlign='center'; x.textBaseline='alphabetic';
-  if(o.v.party){ let s=7; const rnd=()=>(s=(s*16807)%2147483647)/2147483647, k=o.v.c==='epic'?['#ffc94d','#ffe08a','#ffb020','#fff3cf','#f1f4ff','#79a8ff']:['#97b9cf','#93d1a7','#f1f4ff','#e8c07a','#d99ab5','#79a8ff']; for(let i=0;i<(o.v.party>1?110:64);i++){ const side=rnd()<.5, px=side?rnd()*170:1080-rnd()*170, py=250+rnd()*800; x.save(); x.translate(px,py); x.rotate(rnd()*6); x.globalAlpha=.55+rnd()*.45; x.fillStyle=k[i%6]; x.fillRect(-8,-12,12+rnd()*10,18*(.35+rnd()*.65)); x.restore(); } }
+  if(o.v.party){ let s=7; const rnd=()=>(s=(s*16807)%2147483647)/2147483647, k=o.v.c.startsWith('epic')?['#ffc94d','#ffe08a','#ffb020','#fff3cf','#f1f4ff','#79a8ff']:['#97b9cf','#93d1a7','#f1f4ff','#e8c07a','#d99ab5','#79a8ff']; for(let i=0;i<(o.v.party>1?110:64);i++){ const side=rnd()<.5, px=side?rnd()*170:1080-rnd()*170, py=250+rnd()*800; x.save(); x.translate(px,py); x.rotate(rnd()*6); x.globalAlpha=.55+rnd()*.45; x.fillStyle=k[i%6]; x.fillRect(-8,-12,12+rnd()*10,18*(.35+rnd()*.65)); x.restore(); } }
   x.fillStyle='#79a8ff'; x.fillRect(0,0,1080,222); put('LISTENINGXL',182,'$px Anton',178,'#0b0e18');
   put(o.v.t,392,'$px "Tilt Neon"',136,col,col,880); put(String(o.pts),660,'$px "Tilt Neon"',270,'#97b9cf','#97b9cf',820);
   put('points',728,'$px "Tilt Neon"',58,'#97b9cf'); put(o.line,806,'600 $px Figtree',42,'#e4e9f1',null,760);
@@ -955,16 +955,16 @@ function showPlay(act,back,src){
     go(song&&predict?(cur.li>0?b[Math.max(0,cur.li-2)].start:Math.max(0,l.start-5)):lead(cur)); }
   /* ---- the end ---- */
   const firsts=()=>qs.filter(q=>q.first).length, flies=()=>qs.filter(q=>q.fly).length, howMany=()=>flies()===qs.length?'all '+qs.length+' on the fly':firsts()+' of '+qs.length+' right first time'+(flies()?', '+flies()+' on the fly':'');
-  function celebrate(){ if(party) return; party=true; const v=verdict(firsts(),qs.length,flies()); if(v.party) confetti(v.party>1,v.c==='epic'); }
-  let shareB=null; const share=()=>shareB||(shareB=shareButton({v:verdict(firsts(),qs.length,flies()),pts,line:howMany(),marks:qs.map(q=>q.fly?2:q.first?1:0),title:act.title,act,src}));
+  function celebrate(){ if(party) return; party=true; const v=verdict(firsts(),qs.length,flies(),pts); if(v.party) confetti(v.party>1,v.c.startsWith('epic'),v.c==='epic'); }
+  let shareB=null; const share=()=>shareB||(shareB=shareButton({v:verdict(firsts(),qs.length,flies(),pts),pts,line:howMany(),marks:qs.map(q=>q.fly?2:q.first?1:0),title:act.title,act,src}));
   /* songs: the result comes with the last answer, and the music goes on */
   function outro(){
-    phase='play'; cur=null; const v=verdict(firsts(),qs.length,flies()), n=el('b',{},'0'); say1('Enjoy the song!'); if(firsts()<qs.length) toolBtn('See my mistakes',finish); else tool.replaceChildren();
+    phase='play'; cur=null; const v=verdict(firsts(),qs.length,flies(),pts), n=el('b',{},'0'); say1('Enjoy the song!'); if(firsts()<qs.length) toolBtn('See my mistakes',finish); else tool.replaceChildren();
     opts.replaceChildren(el('div',{class:'res'},el('p',{class:'vd '+v.c},v.t),el('p',{class:'ln2'},n,' points, '+howMany()),share())); count(n,0,pts,1200);
     if(P.getPlayerState()!==PLAYING) P.playVideo();
   }
   function finish(){
-    P.pauseVideo(); phase='done'; cur=null; due=0; clearTimeout(sayT); const miss=qs.filter(q=>!q.first), v=verdict(firsts(),qs.length,flies()), again=party;
+    P.pauseVideo(); phase='done'; cur=null; due=0; clearTimeout(sayT); const miss=qs.filter(q=>!q.first), v=verdict(firsts(),qs.length,flies(),pts), again=party;
     bars(); tool.replaceChildren(); say1(miss.length?'Listen again to the lines you missed.':'');
     const total=el('p',{class:'score'},'0'); say.className='say end'+(miss.length?'':' full');
     say.replaceChildren(el('p',{class:'vd big1 '+v.c},v.t),total,el('p',{class:'sub'},'points, with '+howMany()),...miss.map(q=>{ const b=act.blocks[q.bi],l=b[q.li];

@@ -37,7 +37,7 @@ The [help page](https://jeronimovis.github.io/listeningxl/reference.html) shows 
 - **Your own vocabulary:** write the words you want to practise and it looks for them in the video.
 - **Slower:** students can hear a difficult part again at 75% speed, or slow down the whole video. The double points are only for normal speed.
 - **On the fly:** the options are there while the video plays. If students choose the right one in time, the video doesn't stop, the points count double and the multiplier goes up every time.
-- **Points:** if they wait for the video to stop, the multiplier goes up every two right answers. One mistake and it goes back to ×1. A perfect game is a *Flawless victory!* If the video never stopped, it's *Unstoppable!*
+- **Points:** if they wait for the video to stop, the multiplier goes up every two right answers. One mistake and it goes back to ×1. A perfect game is a *Flawless victory!* If the video never stopped, it's *Unstoppable!* With a mistake, but more points than a perfect game played by waiting, it's *Spectacular!*
 - **Sharing:** students can send a picture of their score, and the exercise, to their friends.
 - Works on phones and computers, in dark and light mode.
 
