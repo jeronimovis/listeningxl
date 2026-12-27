@@ -217,6 +217,7 @@ a{color:var(--tube)}
 .res{grid-row:span 3;display:flex;flex-direction:column;justify-content:center;gap:8px;text-align:center}
 .ln2{color:var(--dim)}.ln2 b{color:var(--tube);font:400 1.5em/1 "Tilt Neon",Figtree,sans-serif}
 .share{width:100%;min-height:52px;font:400 23px/1.15 "Tilt Neon",Figtree,sans-serif}
+.shares{display:grid;grid-template-columns:1fr 1fr;gap:10px}div.ends:has(.shares){grid-template-columns:2fr 1fr}.ends .shares .tube{min-height:52px}.shares .tube,.ends:has(.shares) .tube{white-space:nowrap}@media(max-width:1000px){.shares .tube,div.ends:has(.shares) .tube{font-size:16px;padding:8px 4px}.shares,div.ends:has(.shares){gap:8px}}
 .ends{display:grid;grid-template-columns:1.35fr 1fr;gap:10px}.ends .tube{font:400 21px/1.15 "Tilt Neon",Figtree,sans-serif;padding:8px 10px}
 .boom{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
 @media(orientation:landscape){.score{font-size:clamp(34px,5.4vw,88px)}.vd{font-size:clamp(24px,3vw,44px)}.vd.big1{font-size:clamp(26px,3.6vw,60px)}.vd.big1.best{font-size:clamp(30px,4.6vw,78px)}.whole{font-size:clamp(20px,2.6vw,42px)}}
@@ -804,22 +805,31 @@ async function scoreCard(o){
   if(o.title){ x.font='600 38px Figtree'; const W=o.title.split(/\s+/), L=['']; W.forEach(q=>{ const t=(L[L.length-1]+' '+q).trim(); if(x.measureText(t).width>700&&L[L.length-1]) L.push(q); else L[L.length-1]=t; }); if(L.length>2){ L.length=2; L[1]=L[1].slice(0,40).trim()+'…'; } L.forEach((t,i)=>put(t,(L.length>1?946:968)+i*50,'600 $px Figtree',38,'#98a4b8',null,700)); }
   return new Promise(ok=>c.toBlob(ok,'image/png'));
 }
-/* two taps: the picture first, then the link as its own message */
+/* phones share through their own apps; on a computer that window only offers installed apps, so the page copies instead */
+const phone=()=>/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)||/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
+/* phones: two taps, the picture first and then the link as its own message. Computers: a button to copy each one */
 function shareButton(o){
   const link=o.src&&online?Promise.resolve(home()+o.src):pack(writeActivity(o.act)).then(p=>home()+'#a='+p); let file=null, url='', step=0;
   link.then(u=>url=u); const ready=scoreCard(o).then(b=>file=new File([b],'listeningxl-score.png',{type:'image/png'}));
   const b=el('button',{class:'tube full share',type:'button',onclick:tap},'Share my score');
   const set=n=>{ step=n; b.textContent=n?'Send the exercise':'Share my score'; };
   function keep(){ const u=URL.createObjectURL(file), a=el('a',{href:u,download:file.name}); document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),8000); }
+  const text=()=>'Can you beat my '+o.pts+' points? '+url;
+  if(!phone()){
+    const pic=el('button',{class:'tube full share',type:'button',onclick:async()=>{
+      try{ await navigator.clipboard.write([new ClipboardItem({'image/png':file||ready.then(()=>file)})]); toast('Picture copied. Paste it in your chat.'); }
+      catch(e){ await ready; keep(); toast('Picture downloaded. Add it to your chat.'); } }},'Copy score');
+    const lnk=el('button',{class:'tube share',type:'button',onclick:async()=>{ if(!url) await link; copy(text(),'Link copied. Paste it in your chat.'); }},'Copy link');
+    return el('div',{class:'shares'},pic,lnk);
+  }
   async function tap(){
     if(!file) await ready; if(!url) await link;
     if(step===0){
       if(navigator.canShare&&navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file]}); set(1); return; }catch(e){ if(e.name==='AbortError') return; } }
       keep(); await copy(url,'Picture saved. The link to the exercise is copied too.'); return;
     }
-    const text='Can you beat my '+o.pts+' points? '+url;
-    if(navigator.share){ try{ await navigator.share({text}); set(0); return; }catch(e){ if(e.name==='AbortError') return; } }
-    await copy(text,'Link copied. Paste it in your chat.'); set(0);
+    if(navigator.share){ try{ await navigator.share({text:text()}); set(0); return; }catch(e){ if(e.name==='AbortError') return; } }
+    await copy(text(),'Link copied. Paste it in your chat.'); set(0);
   }
   return b;
 }
@@ -1138,7 +1148,7 @@ function checkView(body){
     col('','Check the questions',el('div',{},el('label',{for:'title'},'Title'),title),list,M.plan&&el('div',{},btn('Back to steps 1 to 3','s',()=>{M.view='make';save();showMake();}))),
     (()=>{ const c=col('4','Try it and share',pv,note,btn('Try it','n',()=>showPlay(readActivity(M.code).act,showMake),D),
       btn('Copy student link','g',async()=>copy(await makeLink(),'Student link copied'),D),info,
-      el('div',{class:'row'},navigator.share&&btn('Send link','s',async()=>{ try{await navigator.share({title:act.title||'ListeningXL',url:await makeLink()});}catch(e){} },D),
+      el('div',{class:'row'},phone()&&navigator.share&&btn('Send link','s',async()=>{ try{await navigator.share({title:act.title||'ListeningXL',url:await makeLink()});}catch(e){} },D),
         btn('Download .md','s',()=>{ const u=URL.createObjectURL(new Blob([writeActivity(act)],{type:'text/markdown'})); const a=el('a',{href:u,download:fileName()+'.md'}); document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000); },D),btn('Copy code','s',()=>copy(code.value,'Code copied'))),
       el('details',{},el('summary',{},'Edit the code'),code,err)); c.classList.add('side'); return c; })());
   draw(); sync();
