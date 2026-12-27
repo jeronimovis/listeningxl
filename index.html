@@ -1009,9 +1009,9 @@ function showPlay(act,back,src){
       else if(phase==='play'){ const q=pend(); q?ask(q):song?finish():between(); } }
   }
   function key(e){ if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; const k=e.key.toLowerCase();
-    if(cur&&(phase==='ask'||phase==='replay'||phase==='play')){ let i='abc'.indexOf(k); if(i<0) i='123'.indexOf(k); if(i>=0&&k&&cur.opts[i]) { answer(cur.opts[i]); e.preventDefault(); } else if(phase==='play') return; else if(k==='r') replay(); else if(k==='s'&&!slow) replay(true); } }
+    if(cur&&(phase==='ask'||phase==='replay'||phase==='play')){ let i='abcd'.indexOf(k); if(i<0) i='1234'.indexOf(k); if(i>=0&&k&&cur.opts[i]) { answer(cur.opts[i]); e.preventDefault(); } else if(phase==='play') return; else if(k==='r') replay(); else if(k==='s'&&!slow) replay(true); } }
   document.addEventListener('keydown',key); addEventListener('resize',fit);
-  stopPlay=()=>{ clearInterval(timer); clearTimeout(startHint); document.removeEventListener('keydown',key); removeEventListener('resize',fit); $$('.boom').forEach(x=>x.remove()); try{P&&P.destroy();}catch(e){} stopPlay=null; };
+  stopPlay=()=>{ phase='dead'; clearInterval(timer); clearTimeout(startHint); clearTimeout(sayT); document.removeEventListener('keydown',key); removeEventListener('resize',fit); $$('.boom').forEach(x=>x.remove()); try{P&&P.destroy();}catch(e){} stopPlay=null; };
 
   bars(); idle(); say1('Loading the video…');
   say.replaceChildren(el('p',{class:'whole'},predict?'Listen, then guess the next words.':song?'Listen for the missing words.':'Listen to the whole clip first. Then listen again and answer.'));
@@ -1110,27 +1110,29 @@ function form(body){
       st!=='busy'&&paste(st==='done'||st==='same'?'Paste other lyrics':'Paste the correct lyrics'),ownBox].filter(Boolean));
   }
   const plan=()=>makePlan({type:M.type,level:M.level,mode:M.mode,n:M.n,lines,found,video:linkId(M.link),title:M.titleFor===linkId(M.link)?M.title:''});
+  /* a song script where no line has enough words for a gap */
+  const FEW='These lines are too short for gaps.'; let few=false;
   function check(){
     lines=parseScript(M.script); found=findVocab(lines,terms());
     if(!M.nSet){ M.n=autoN(M.type,lines,M.level); if(document.activeElement!==num) num.value=M.n; }
     sHint.className='hint'+(M.script.trim()&&!lines.length?' no':lines.length?' yes':'');
     sHint.textContent=lines.length?plural(lines.length,'line')+', from '+fmt(lines[0].start)+' to '+fmt(lines[lines.length-1].start):M.script.trim()?'No times found. Each line needs one, like 0:12.':'Copy it with its times.';
     chips.replaceChildren(...(lines.length?found.map(f=>el('span',{class:f.lines.length?'':'none'},f.term+(f.lines.length?' '+f.lines.length+'×':' not in the script'))):[])); chips.hidden=!chips.children.length;
-    const p=lines.length?plan():null, ready=!!(p&&linkId(M.link));
-    nHint.textContent=M.type==='song'?(p?plural(p.slots.length,'gap')+', about one every '+Math.max(1,Math.round(spanOf(lines)/p.slots.length))+' seconds':'One gap every 30 seconds or so'):(p?plural(p.counts.length,'clip')+' of about '+time(Math.round(p.len/10)*10)+': '+p.counts.join(' + ')+' questions':'Clips of about '+time(CLIP[M.level][0])+', '+CLIP[M.level][1]+' questions in each');
+    const p=lines.length?plan():null; few=!!p&&M.type==='song'&&!p.slots.length; const ready=!!(p&&!few&&linkId(M.link));
+    nHint.textContent=M.type==='song'?(few?FEW:p?plural(p.slots.length,'gap')+', about one every '+Math.max(1,Math.round(spanOf(lines)/p.slots.length))+' seconds':'One gap every 30 seconds or so'):(p?plural(p.counts.length,'clip')+' of about '+time(Math.round(p.len/10)*10)+': '+p.counts.join(' + ')+' questions':'Clips of about '+time(CLIP[M.level][0])+', '+CLIP[M.level][1]+' questions in each');
     if(M.type==='song'&&lines.length>4&&!fixNow()&&M.title&&M.titleFor===linkId(M.link)) autoFix(); else lyrics();
     const busy=M.type==='song'&&!!fixNow()&&fixNow().state==='busy';
-    copyB.disabled=!ready||busy; copyB.title=busy?'Checking the lyrics':ready?'':'Add the link and the script first'; if(see.open) pre.textContent=ready?makePrompt(p):'Add the YouTube link and the script first.';
+    copyB.disabled=!ready||busy; copyB.title=busy?'Checking the lyrics':ready?'':few?FEW:'Add the link and the script first'; if(see.open) pre.textContent=ready?makePrompt(p):few?FEW:'Add the YouTube link and the script first.';
   }
   function prompt(){ check(); if(copyB.disabled) return null; M.plan=plan(); M.kept=''; M.bad=[]; M.good=0; probs.replaceChildren(); save(); return makePrompt(M.plan); }
   const copyB=btn('Copy the prompt','n',()=>{ const t=prompt(); if(t) copy(t,'Prompt copied. Paste it into any AI.'); });
   /* the AI buttons copy the prompt too, so the button above can be skipped */
-  const toAI=e=>{ const t=prompt(); if(!t){ e.preventDefault(); if(fixNow()&&fixNow().state==='busy'){ toast('Checking the lyrics. One second.'); return; } toast(linkId(link.value)?'Paste the script first.':'Paste the YouTube link first.'); (linkId(link.value)?script:link).focus(); return; } copyNow(t); toast('Prompt copied. Paste it in the AI.'); };
+  const toAI=e=>{ const t=prompt(); if(!t){ e.preventDefault(); if(fixNow()&&fixNow().state==='busy'){ toast('Checking the lyrics. One second.'); return; } toast(linkId(link.value)?few?FEW:'Paste the script first.':'Paste the YouTube link first.'); (linkId(link.value)?script:link).focus(); return; } copyNow(t); toast('Prompt copied. Paste it in the AI.'); };
   const pre=el('pre',{tabindex:'0'}), see=el('details',{ontoggle:()=>check()},el('summary',{},'See the prompt'),pre);
   const ans=area({id:'ans',placeholder:'14 | used to live | used to leave | refused to live',oninput:()=>{M.answer=ans.value;save();makeB.disabled=!ans.value.trim();}}); ans.value=M.answer;
   const makeB=btn('Make the activity','g',build,{disabled:!M.answer.trim()});
   function build(){
-    if(!M.plan){ check(); if(copyB.disabled){ toast('Add the YouTube link and the script first.'); return; } M.plan=plan(); }
+    if(!M.plan){ check(); if(copyB.disabled){ toast(few?FEW:'Add the YouTube link and the script first.'); return; } M.plan=plan(); }
     const r=parseAnswer(M.kept+'\n'+M.answer,M.plan); M.bad=r.bad; M.good=r.good.length;
     M.kept=(M.plan.type==='song'?[[null,r.good]]:[...r.clips.map((c,i)=>[c,r.good.filter(q=>q.clip===i)]),[null,r.good.filter(q=>q.clip<0)]]).map(([c,g])=>(c?'CLIP '+(c[0]+1)+'-'+(c[1]+1)+'\n':'')+g.map(q=>[q.line+1,q.right,...q.wrong].join(' | ')).join('\n')).join('\n');
     if(!r.good.length&&!r.bad.length){ save(); probs.replaceChildren(el('div',{class:'probs'},'No questions found. Each one looks like this: 14 | right words | wrong | wrong')); return; }
@@ -1230,7 +1232,7 @@ function openView(body){
 
 /*</teacher>*/
 /* ---------- start ---------- */
-function broken(t){ document.body.replaceChildren(el('main',{class:'make'},el('header',{class:'mast low'},el('h1',{},'ListeningXL'),el('nav',{},el('span',{class:'sp'}),themeBtn())),el('div',{class:'stp'},el('div',{class:'probs'},t)))); }
+function broken(t){ if(stopPlay) stopPlay(); document.body.replaceChildren(el('main',{class:'make'},el('header',{class:'mast low'},el('h1',{},'ListeningXL'),el('nav',{},el('span',{class:'sp'}),themeBtn())),el('div',{class:'stp'},el('div',{class:'probs'},t)))); }
 async function boot(){
   if(window.LESSON) return showPlay(readActivity(LESSON.text).act);
   const h=location.hash.match(/^#a=(.+)$/), f=new URLSearchParams(location.search).get('a');
