@@ -176,7 +176,7 @@ footer{padding:24px 0 34px;color:var(--so);font-size:16px}
   <p style="margin-top:20px;max-width:42em">In a song with 8 gaps, a perfect game is 140 points if you wait every time. On the fly it's 504. This is how those points grow:</p>
   <div class="mult"><span><strong>14</strong>×1</span><span><strong>28</strong>×2</span><span><strong>42</strong>×3</span><span><strong>56</strong>×4</span><span><strong>70</strong>×5</span><span><strong>84</strong>×6</span><span><strong>98</strong>×7</span><span class="x"><strong>112</strong>×8</span></div>
   <p style="margin-top:20px;max-width:42em">At the end they get a message and a button to share their score. It sends a picture first, and then the link, so their friends can try to beat them. On a computer there are two buttons, <strong>Copy score</strong> and <strong>Copy link</strong>. Paste each one in WhatsApp Web or any chat.</p>
-  <p style="margin-top:14px;max-width:42em">A perfect game says <strong>Flawless victory!</strong> A student who makes a mistake but is so fast that they beat a perfect game played by waiting gets <strong>Spectacular!</strong> If they get everything right and the video never had to stop, it says <strong>Unstoppable!</strong></p>
+  <p style="margin-top:14px;max-width:42em">A perfect game says <strong>Unstoppable!</strong> A student who makes a mistake but is so fast that they beat a perfect game played by waiting gets <strong>Spectacular!</strong> If they get everything right and the video never had to stop, it says <strong>Flawless victory!</strong></p>
 </section>
 
 <section id="fix">
@@ -241,7 +241,7 @@ function pick(b,o){if(b.disabled)return;const N=$('nt');
  b.classList.add('ok');[...$('ops').children].forEach(x=>x.disabled=true);line(true);N.className='note g';const m=1+Math.floor(run/2);
  if(!tries){pts+=7*m;run++;N.textContent='+'+7*m}else N.textContent='That’s it!';
  $('pt').textContent=pts;$('mu').textContent='×'+(1+Math.floor(run/2));document.querySelectorAll('.hud i')[n].className='y';
- setTimeout(()=>{if(++n<3){round();return}n=2;N.textContent=perfect?'Flawless victory! Now imagine it with a song.':'Not bad! Now imagine it with a song.';$('ops').replaceChildren(Object.assign(document.createElement('button'),{type:'button',className:'opt',textContent:'Play again',onclick:()=>{n=pts=run=0;perfect=true;$('pt').textContent=0;$('mu').textContent='×1';document.querySelectorAll('.hud i').forEach(x=>x.className='');round()}}))},1300)}
+ setTimeout(()=>{if(++n<3){round();return}n=2;N.textContent=perfect?'Unstoppable! Now imagine it with a song.':'Not bad! Now imagine it with a song.';$('ops').replaceChildren(Object.assign(document.createElement('button'),{type:'button',className:'opt',textContent:'Play again',onclick:()=>{n=pts=run=0;perfect=true;$('pt').textContent=0;$('mu').textContent='×1';document.querySelectorAll('.hud i').forEach(x=>x.className='');round()}}))},1300)}
 $('say').onclick=say;if(!voice)$('say').hidden=true;round();
 </script>
 </body>

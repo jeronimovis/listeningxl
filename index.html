@@ -809,7 +809,7 @@ function confetti(big,gold,long){
     if(c.isConnected&&el<(long?8000:big?6500:4500)) requestAnimationFrame(f); else c.remove(); })(t0);
 }
 /* the message at the end, by the share of gaps that were right first time. Spectacular: a mistake or two, but more points than a perfect game played by waiting */
-function verdict(right,all,fly,pts){ const p=all?right/all:0; return all&&fly===all?{t:'Unstoppable!',c:'epic',party:2}:p===1?{t:'Flawless victory!',c:'best',party:2}:p>=.8&&pts>waiting(all)?{t:'Spectacular!',c:'epic spec',party:2}:p>=.8?{t:'Very good!',c:'good',party:1}:p>=.5?{t:'Nice!',c:'nice',party:1}:{t:'Aw… try again?',c:'aw',party:0}; }
+function verdict(right,all,fly,pts){ const p=all?right/all:0; return all&&fly===all?{t:'Flawless victory!',c:'epic',party:2}:p===1?{t:'Unstoppable!',c:'best',party:2}:p>=.8&&pts>waiting(all)?{t:'Spectacular!',c:'epic spec',party:2}:p>=.8?{t:'Very good!',c:'good',party:1}:p>=.5?{t:'Nice!',c:'nice',party:1}:{t:'Aw… try again?',c:'aw',party:0}; }
 /* the picture that students share: 1080 × 1080, drawn by the page */
 async function scoreCard(o){
   try{ await Promise.all(['100px Anton','100px "Tilt Neon"','600 40px Figtree'].map(f=>document.fonts.load(f,'ListeningXL 0123'))); }catch(e){}
