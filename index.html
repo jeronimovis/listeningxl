@@ -253,6 +253,8 @@ a{color:var(--tube)}
 @media(max-height:480px){.res{gap:3px}.share{min-height:42px;font-size:19px}.hud{font-size:16px}.gist{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<script>function umamiCleanTitle(type, payload) { if (payload) payload.title = 'ListeningXL'; return payload; }</script>
+<script defer src="https://cloud.umami.is/script.js" data-website-id="3b6162e0-f244-4a9e-94c4-9623dac773ef" data-domains="jeronimov.org,www.jeronimov.org,jeronimovis.github.io" data-exclude-search="true" data-exclude-hash="true" data-before-send="umamiCleanTitle"></script>
 </head>
 <body>
 <noscript>ListeningXL needs JavaScript.</noscript>
@@ -1354,10 +1356,10 @@ function checkView(body){
   body.append(
     col('','Check the questions',el('div',{},el('label',{for:'title'},'Title'),title),list,M.plan&&el('div',{},btn('Back to steps 1 to 3','s',()=>{M.view='make';save();showMake();}))),
     (()=>{ const c=col('4','Try it and share',pv,note,btn('Try it','n',()=>showPlay(readActivity(M.code).act,showMake),D),
-      btn('Copy student link','g',async()=>copy(await makeLink(),'Student link copied'),D),info,
-      btn('Copy for LessonRender','n',async()=>{ try{ await copy(await lessonCode(act),'Copied. In the LessonRender editor: Add, then Listening.'); }catch(e){ toast('Update your browser to use this button.'); } },D),
-      el('div',{class:'row'},phone()&&navigator.share&&btn('Send link','s',async()=>{ try{await navigator.share({title:act.title||'ListeningXL',url:await makeLink()});}catch(e){} },D),
-        btn('Download .md','s',()=>{ const u=URL.createObjectURL(new Blob([writeActivity(act)],{type:'text/markdown'})); const a=el('a',{href:u,download:fileName()+'.md'}); document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000); },D),btn('Copy code','s',()=>copy(code.value,'Code copied'))),
+      btn('Copy student link','g',async()=>{ await copy(await makeLink(),'Student link copied'); window.umami?.track('listeningxl-export'); },D),info,
+      btn('Copy for LessonRender','n',async()=>{ try{ await copy(await lessonCode(act),'Copied. In the LessonRender editor: Add, then Listening.'); window.umami?.track('listeningxl-export'); }catch(e){ toast('Update your browser to use this button.'); } },D),
+      el('div',{class:'row'},phone()&&navigator.share&&btn('Send link','s',async()=>{ try{await navigator.share({title:act.title||'ListeningXL',url:await makeLink()}); window.umami?.track('listeningxl-export');}catch(e){} },D),
+        btn('Download .md','s',()=>{ const u=URL.createObjectURL(new Blob([writeActivity(act)],{type:'text/markdown'})); const a=el('a',{href:u,download:fileName()+'.md'}); document.body.append(a);a.click();a.remove();window.umami?.track('listeningxl-export');setTimeout(()=>URL.revokeObjectURL(u),5000); },D),btn('Copy code','s',()=>copy(code.value,'Code copied'))),
       el('details',{},el('summary',{},'Edit the code'),code,err)); c.classList.add('side'); return c; })());
   draw(); sync();
   preview();
