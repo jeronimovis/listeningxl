@@ -200,12 +200,10 @@ a{color:var(--tube)}
 .q .fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .make .q .fields input{min-height:44px;border-bottom-color:transparent}.make .q .fields input:first-child{border-bottom-color:var(--yes)}
 .q .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center;font-size:15px}
-.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .col{display:flex;flex-direction:column;gap:10px;min-width:0}
 .side{position:sticky;top:0;align-self:start}
 .pv{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;width:100%}
 .pv iframe,.pv>div{position:absolute;inset:0;width:100%;height:100%;border:0}
-.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#f1f4ff;color:#0b0e18;padding:11px 20px;font:700 16px/1.35 Barlow,system-ui,sans-serif;z-index:99;max-width:92vw;text-align:center;box-shadow:0 4px 24px rgba(0,0,0,.45)}
 @media(max-width:940px){
  .cols,.cols.wide{grid-template-columns:minmax(0,1fr)}
  .stp+.stp{border-left:0;border-top:2px solid var(--ln)}
@@ -218,6 +216,8 @@ a{color:var(--tube)}
 @media(min-width:941px){.mast nav .sp{width:4px}}
 
 /*</teacher>*/
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#f1f4ff;color:#0b0e18;padding:11px 20px;font:700 16px/1.35 Barlow,system-ui,sans-serif;z-index:99;max-width:92vw;text-align:center;box-shadow:0 4px 24px rgba(0,0,0,.45)}
 /* ---------- points and the end ---------- */
 .hud{display:flex;align-items:center;gap:12px;font:400 20px/1 "Tilt Neon",Figtree,sans-serif;color:var(--tube)}
 .hud .tally{flex:1}
@@ -299,15 +299,18 @@ function parseScript(raw){
   raw=raw.replace(/\{([^{}]*)\}/g,(_,x)=>{ const o=x.split('|').map(s=>s.trim()); return (o.find(s=>s[0]==='*')||o[0]).replace(/^\*/,''); }).replace(/^\s*-{3,}\s*$/gm,'');
   /* everything on one line: split it before each time */
   if((raw.trim().match(/\n/g)||[]).length<3) raw=raw.replace(new RegExp('(^|\\s)([\\[(]?'+T+'(?:\\s*(?:[-\u2013]|to)\\s*'+T+')?[\\])]?)(?=\\s)','g'),'\n$2');
-  const src=raw.replace(/\r/g,'').replace(/<[^>]*>/g,'').replace(/^WEBVTT.*$/m,'').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&').split('\n');
+  const src=raw.replace(/\r/g,'').replace(/<[^>]*>/g,'').replace(/^WEBVTT.*$/m,'').replace(/&amp;/g,'&').replace(/&#(?:(\d+)|x([\da-f]+));/gi,(m,d,h)=>{ const n=d?+d:parseInt(h,16); return n>31&&n<=0x10ffff?String.fromCodePoint(n):' '; }).replace(/&(quot|apos|lt|gt|nbsp);/g,(m,k)=>({quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' '})[k]).split('\n');
   const range=new RegExp('^\\s*('+T+')\\s*--?>\\s*('+T+').*$');
   const lead=new RegExp('^\\s*[\\[(]?\\s*('+T+')\\s*(?:(?:[-\u2013]|to)\\s*('+T+')\\s*)?[\\])]?\\s*[-\u2013:|]?\\s*(.*)$');
-  const out=[]; let cur=null;
+  const out=[], vtt=/-->/.test(raw); let cur=null, note=false;
   for(let i=0;i<src.length;i++){
     let l=src[i].trim(), m;
     if(!l) continue;
     if(/^\d+$/.test(l) && src[i+1] && range.test(src[i+1])) continue;
-    if(m=l.match(range)){ cur={start:toSec(m[1]),end:toSec(m[2]),text:''}; out.push(cur); continue; }
+    /* comments and styles inside a .vtt file, up to the next time */
+    if(vtt&&/^(NOTE|STYLE|REGION)\b/.test(l)&&!(src[i-1]||'').trim()) note=true;
+    if(m=l.match(range)){ note=false; cur={start:toSec(m[1]),end:toSec(m[2]),text:''}; out.push(cur); continue; }
+    if(note) continue;
     if(m=l.match(lead)){
       cur={start:toSec(m[1]),end:m[2]?toSec(m[2]):null,text:''}; out.push(cur);
       l=m[3];
@@ -317,7 +320,7 @@ function parseScript(raw){
     if(!cur.text) l=dropSpoken(l,cur.start);
     cur.text=clean(cur.text+' '+l);
   }
-  if(/-->/.test(raw)) dropRolling(out);
+  if(vtt) dropRolling(out);
   const lines=[];
   for(const x of out){
     x.text=clean(x.text.replace(/[{}|]/g,' ').replace(/^>>\s*/,'').replace(/\u266a|\u266b/g,' '));
@@ -355,21 +358,20 @@ function phraseAt(tok,i,sets){
 }
 /* returns [{term, lines:[index]}]; joins two script lines when a phrase is split between them */
 function findVocab(lines,terms){
-  return terms.map(term=>{
-    const sets=words(term).map(forms), hits=[];
-    if(!sets.length) return {term,lines:[]};
+  const all=terms.map(term=>({term,sets:words(term).map(forms)}));
+  /* first the lines are joined, and then every term is looked for in the lines that are left */
+  all.forEach(({sets})=>{ if(sets.length<2) return;
     for(let i=0;i<lines.length;i++){
       const a=words(lines[i].text);
-      let ok=a.some((_,k)=>phraseAt(a,k,sets)>=0);
-      if(!ok && sets.length>1 && lines[i+1]){
+      if(!a.some((_,k)=>phraseAt(a,k,sets)>=0) && lines[i+1]){
         const b=words(lines[i+1].text), ab=a.concat(b);
         for(let k=0;k<a.length;k++){ const e=phraseAt(ab,k,sets);
-          if(e>=a.length){ lines[i].end=lines[i+1].end; lines[i].text+=' '+lines[i+1].text; lines.splice(i+1,1); ok=true; break; } }
+          if(e>=a.length){ lines[i].end=lines[i+1].end; lines[i].text+=' '+lines[i+1].text; lines.splice(i+1,1); break; } }
       }
-      if(ok) hits.push(lines[i]);
     }
-    return {term,hits};
-  }).map(r=>({term:r.term,lines:(r.hits||[]).map(h=>lines.indexOf(h)).filter(i=>i>=0)}));
+  });
+  const said=lines.map(l=>words(l.text));
+  return all.map(({term,sets})=>({term,lines:sets.length?said.map((a,i)=>a.some((_,k)=>phraseAt(a,k,sets)>=0)?i:-1).filter(i=>i>=0):[]}));
 }
 
 /* ---------- song lyrics: right words, YouTube times ---------- */
@@ -429,7 +431,8 @@ function correctLyrics(caps,txt){
 const lyricScript=ls=>ls.map(l=>'['+fmt(l.start,1)+(l.end!=null?'-'+fmt(l.end,1):'')+'] '+l.text).join('\n');
 /* "Artist - Song (Official Video)" -> what to look for */
 function songName(title,author){
-  const t=clean(title.replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g,' ').replace(/\b(?:official|music|lyrics?|video|audio|remaster(?:ed)?|hd|hq|4k|visuali[sz]er|mv)\b(?=[\s\w]*$)/gi,' ').replace(/\b(?:ft|feat|featuring)\b\.?.*$/i,'').replace(/["\u201c\u201d]/g,' ')), who=clean((author||'').replace(/vevo$/i,'').replace(/\s*-\s*topic$/i,'').replace(/\bofficial\b/i,''));
+  /* "music", "video" and "audio" can be part of the name: they only go together with the others, or "video" and "audio" at the end */
+  const t=clean(title.replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g,' ').replace(/\b(?:official\s+(?:(?:music|lyrics?|hd|hq|4k)\s+)*(?:video|audio|music)|(?:music|lyrics?)\s+video|video\s+lyrics?)\b(?=[\s\w]*$)/gi,' ').replace(/\b(?:official|lyrics?|remaster(?:ed)?|hd|hq|4k|visuali[sz]er|mv)\b(?=[\s\w]*$)/gi,' ').replace(/\b(?:ft|feat|featuring)\b\.?.*$/i,'').replace(/([^\s|:~\-\u2013\u2014]\s+)(?:video|audio)\s*$/i,'$1').replace(/["\u201c\u201d]/g,' ')).replace(/[\s|:~\-\u2013\u2014]+$/,''), who=clean((author||'').replace(/vevo$/i,'').replace(/\s*-\s*topic$/i,'').replace(/\bofficial\b/i,''));
   const p=t.split(/\s+[-\u2013\u2014|:~]\s+|:\s+/).map(clean).filter(Boolean);
   return p.length>1?{artist:p[0],track:p[1]}:{artist:who,track:t};
 }
@@ -777,14 +780,14 @@ function inflate(src){
   const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
   const DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
   let fin; do{ fin=bits(1); const ty=bits(2);
-    if(ty===0){ bit=0;cnt=0; const n=src[pos]|src[pos+1]<<8; pos+=4; for(let i=0;i<n;i++) out.push(src[pos++]); }
+    if(ty===0){ bit=0;cnt=0; const n=src[pos]|src[pos+1]<<8, no=src[pos+2]|src[pos+3]<<8; pos+=4; if((n^no)!==0xffff||pos+n>src.length||out.length+n>MAX) throw 0; for(let i=0;i<n;i++) out.push(src[pos++]); }
     else if(ty===3) throw 0;
     else { let lt,dt;
       if(ty===1){ const l=[]; for(let i=0;i<288;i++) l.push(i<144?8:i<256?9:i<280?7:8); lt=tree(l); dt=tree(Array(30).fill(5)); }
       else { const nl=bits(5)+257,nd=bits(5)+1,nc=bits(4)+4,cl=Array(19).fill(0); [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15].slice(0,nc).forEach(k=>cl[k]=bits(3));
         const ct=tree(cl),l=[]; while(l.length<nl+nd){ const s=sym(ct); if(s<16)l.push(s); else { const v=s===16?l[l.length-1]:0; let r=s===16?3+bits(2):s===17?3+bits(3):11+bits(7); while(r--)l.push(v); } }
         lt=tree(l.slice(0,nl)); dt=tree(l.slice(nl,nl+nd)); }
-      for(;;){ const s=sym(lt); if(s===256)break; if(s<256)out.push(s); else { const n=LB[s-257]+bits(LE[s-257]),d0=sym(dt),d=DB[d0]+bits(DE[d0]); if(d>out.length)throw 0; for(let i=0;i<n;i++)out.push(out[out.length-d]); } if(out.length>MAX) throw 0; }
+      for(;;){ const s=sym(lt); if(s===256)break; if(s<256)out.push(s); else { if(!(s<286)) throw 0; const n=LB[s-257]+bits(LE[s-257]),d0=sym(dt); if(!(d0<30)) throw 0; const d=DB[d0]+bits(DE[d0]); if(d>out.length)throw 0; for(let i=0;i<n;i++)out.push(out[out.length-d]); } if(out.length>MAX) throw 0; }
     } }while(!fin);
   return new Uint8Array(out);
 }
@@ -881,7 +884,7 @@ function shareButton(o){
     if(!file) await ready; if(!url) await link;
     if(step===0){
       if(navigator.canShare&&navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file]}); set(1); return; }catch(e){ if(e.name==='AbortError') return; } }
-      keep(); await copy(url,'Picture saved. The link to the exercise is copied too.'); return;
+      keep(); await copy(text(),'Picture saved. The link to the exercise is copied too.'); return;
     }
     if(navigator.share){ try{ await navigator.share({text:text()}); set(0); return; }catch(e){ if(e.name==='AbortError') return; } }
     await copy(text(),'Link copied. Paste it in your chat.'); set(0);
@@ -936,10 +939,10 @@ function showPlay(act,back,src){
   function count(node,a,b,ms,tail){ if(calm()||a===b){ node.textContent=b+(tail||''); return; } const t0=performance.now(); (function f(t){ const k=Math.min(1,Math.max(0,(t-t0)/ms)); node.textContent=Math.round(a+(b-a)*(1-Math.pow(1-k,3)))+(tail||''); if(k<1&&node.isConnected) requestAnimationFrame(f); })(t0); }
 
   /* ---- the order of things ---- */
-  function begin(){ if(phase!=='ready') return; clearTimeout(startHint); const f=song?0:from(B()), t=P.getCurrentTime(), near=!!settle||(t>f-1.5&&t<f+1);
+  function begin(){ if(phase!=='ready') return; clearTimeout(startHint); setRate(); const f=song?0:from(B()), t=P.getCurrentTime(), near=!!settle||(t>f-1.5&&t<f+1);
     if(song||predict) questions(song||near); else whole(true,near); }
   function start(){ if(!P) return; setRate(); if(song) P.playVideo(); else go(from(B()));
-    clearTimeout(startHint); const wait=n=>{ startHint=setTimeout(()=>n&&P.getPlayerState()===BUFFER?wait(n-1):blocked(),1200); }; wait(4); }
+    clearTimeout(startHint); const wait=n=>{ startHint=setTimeout(()=>{ const s=P.getPlayerState(); n&&(s===BUFFER||(s===-1&&n===4))?wait(n-1):blocked(); },1200); }; wait(4); }
   /* some browsers (DuckDuckGo on Android) only let a video start when the video itself is tapped */
   function blocked(){ if(phase!=='ready') return say1('Tap the video to go on.'); clearTimeout(startHint); say1('Your browser needs one tap on the video.'); big((innerWidth>innerHeight?'←':'↑')+' Tap the video',start); $('.big',opts).classList.remove('full'); }
   function whole(isFirst,playing){
@@ -1103,7 +1106,7 @@ const col=(n,t,...k)=>el('section',{class:'stp'},el('h2',{},n&&el('b',{},n),t),k
 function syncBox(o){
   const name=songName(o.title,o.author), caps=parseScript(o.script), HEAR=.6, TAP=.15;
   /* along: the lyrics have no times yet, and the teacher sets them one line after another */
-  let P=null, L=[], rows=[], sel=0, now=-1, reach=0, along=false, vers=[], ver=null, touched=false, len=0, heard=null, hits=[], hit=0, back=null, job=0, scrolled=0, wait=0;
+  let P=null, L=[], rows=[], sel=0, now=-1, reach=0, along=false, fill=false, vers=[], ver=null, touched=false, len=0, heard=null, hits=[], hit=0, back=null, job=0, scrolled=0, wait=0;
   const say=el('p',{class:'hint',role:'status'}), tell=(t,c)=>{ say.className='hint'+(c?' '+c:''); say.textContent=t; };
   const field=(id,value)=>el('input',{id,value,autocomplete:'off',spellcheck:'false',enterkeyhint:'search',onkeydown:e=>{ if(e.key==='Enter') search(); }}), song=field('sySong',name.track), who=field('syWho',name.artist);
   const pick=el('select',{id:'syVer',onchange:()=>{ touched=true; load(vers[+pick.value]); }}), pickBox=el('div',{hidden:true},el('label',{for:'syVer'},'Version'),pick);
@@ -1113,7 +1116,10 @@ function syncBox(o){
   const chosen=el('p',{class:'syq'}), moved=el('output',{}), how=el('p',{class:'hint'});
   const tap=btn('This line starts now','n',()=>{ if(!P) return; const t=P.getCurrentTime()-TAP, l=L[sel], up=L[sel-1];
     if(!along){ move(t-l.start); tell('Done. Watch the next lines to check.','yes'); return; }
-    l.start=l.was=Math.max(t,up&&up.start!=null?up.start+.3:0); if(sel<L.length-1){ sel++; paint(); reveal(sel); return; }
+    const dn=fill&&L.slice(sel+1).find(x=>x.start!=null); l.start=Math.max(t,up&&up.start!=null?up.start+.3:0); if(dn) l.start=Math.max(0,Math.min(l.start,dn.start-.3)); l.was=l.start;
+    if(!fill&&sel<L.length-1){ sel++; paint(); reveal(sel); return; }
+    /* lines that were skipped: they are asked for before finishing */
+    const no=L.filter(x=>x.start==null).length; if(no){ fill=true; sel=L.findIndex(x=>x.start==null); paint(); reveal(sel); go(sel?L[sel-1].start:0); tell((no===1?'One line has':no+' lines have')+' no time yet. Set '+(no===1?'it':'them')+' now, or press “Use these lyrics” to leave '+(no===1?'it':'them')+' out.','no'); return; }
     along=false; L=L.filter(x=>x.start!=null); sel=L.length-1; draw(); reveal(sel); tell('Every line has its time. Click one to check it.','yes'); });
   const nudge=d=>btn((d>0?'+':'−')+Math.abs(d),'s',()=>{ const m=move(d); go(L[sel].start); if(m!==d) tell('This line can’t go past the one next to it.','no'); },{'aria-label':'Move the lyrics '+Math.abs(d)+(Math.abs(d)===1?' second ':' seconds ')+(d>0?'later':'earlier')});
   const scope=el('div',{class:'seg',role:'group','aria-label':'What to move'},['All','From here on','This line'].map((t,i)=>el('button',{type:'button','aria-pressed':String(!i),onclick:e=>{ reach=i; $$('button',scope).forEach(b=>b.setAttribute('aria-pressed',String(b===e.currentTarget))); }},t)));
@@ -1138,11 +1144,11 @@ function syncBox(o){
   function draw(){
     rows=L.map((l,i)=>el('button',{type:'button',onclick:()=>{ touched=true; sel=i; paint(); if(!along) go(l.start); else{ if(l.start!=null) go(l.start-3); tap.focus(); } }},el('span',{class:'tm'}),el('span',{},l.text))); list.replaceChildren(...rows); paint();
   }
-  function show(ls){ L=ls.map(l=>({...l,was:l.start})); sel=0; now=-1; hits=[]; again.hidden=true; draw(); paste(false); list.scrollTop=0; begin(); if(along) tap.focus(); }
+  function show(ls){ L=ls.map(l=>({...l,was:l.start})); sel=0; now=-1; hits=[]; fill=false; again.hidden=true; draw(); paste(false); list.scrollTop=0; begin(); if(along) tap.focus(); }
   const begin=()=>{ if(L.length) go(along?0:L[0].start); };
   function go(t){ if(!P) return; P.seekTo(Math.max(0,t),true); P.playVideo(); clearTimeout(wait); wait=setTimeout(()=>{ if(P&&![PLAYING,BUFFER,PAUSED].includes(P.getPlayerState())) tell('Press play on the video to start it.'); },2500); }
-  function move(d){
-    const a=reach?sel:0, z=reach===2?sel+1:L.length; if(a) d=Math.max(d,L[a-1].start+.3-L[a].start); if(L[z]) d=Math.min(d,L[z].start-.3-L[a].start);
+  function move(d,all){
+    const a=reach&&!all?sel:0, z=reach===2&&!all?sel+1:L.length; if(a) d=Math.max(d,L[a-1].start+.3-L[a].start); if(L[z]) d=Math.min(d,L[z].start-.3-L[a].start);
     L.slice(a,z).forEach(l=>{ l.start+=d; if(l.end!=null) l.end+=d; }); touched=true; paint(); return d;
   }
   /* the words the teacher typed go to the moment they were heard */
@@ -1152,7 +1158,7 @@ function syncBox(o){
     if(heard==null) heard=P.getCurrentTime(); hits.forEach(h=>h.by=heard-HEAR-h.end); hits.sort((a,b)=>Math.abs(a.by)-Math.abs(b.by)); back=L.map(l=>({...l})); ear.blur(); put();
   }
   function put(){
-    back.forEach((l,i)=>Object.assign(L[i],l)); sel=hits[hit].l; move(hits[hit].by); go(L[sel].start); reveal(sel); again.hidden=hits.length<2;
+    back.forEach((l,i)=>Object.assign(L[i],l)); sel=hits[hit].l; move(hits[hit].by,reach===2); go(L[sel].start); reveal(sel); again.hidden=hits.length<2;
     tell(hits.length>1?'Those words come '+hits.length+' times. This is '+(hit?'another one':'the closest')+'. Listen and check.':'Found. Listen and check.','yes');
   }
   function reveal(i){ const b=rows[i]; if(b&&(b.offsetTop<list.scrollTop+40||b.offsetTop+b.offsetHeight>list.scrollTop+list.clientHeight-40)) list.scrollTo({top:b.offsetTop-list.clientHeight*.35,behavior:calm()?'auto':'smooth'}); }
@@ -1178,9 +1184,12 @@ function syncBox(o){
   }
   const clock=setInterval(()=>{
     if(!dlg.isConnected){ clearInterval(clock); return; } if(!P) return; const t=P.getCurrentTime();
+    /* pressing play inside the video takes the keyboard there: it comes back for the space bar */
+    if(along&&P.getPlayerState()===PLAYING&&vid.contains(document.activeElement)) tap.focus();
     if(!len&&(len=P.getDuration()||0)){ if(vers.length>1&&!touched){ order(); if(vers[0]!==ver) load(vers[0]); } paint(); }
     let i=-1; L.forEach((l,k)=>{ if(l.start!=null&&l.start<=t+.05) i=k; }); if(i!==now){ now=i; paint(); if(P.getPlayerState()===PLAYING&&Date.now()-scrolled>4000) reveal(i); }
   },100);
+  dlg.addEventListener('keydown',e=>{ if(along&&e.key===' '&&!e.repeat&&!e.target.closest('input,textarea,select,button,summary')){ e.preventDefault(); tap.click(); } });
   dlg.addEventListener('close',()=>{ clearInterval(clock); clearTimeout(wait); try{ P&&P.destroy(); }catch(e){} dlg.remove(); });
   $('.make').append(dlg); dlg.showModal(); dlg.focus();
   makePlayer(vid,o.id,{controls:true,ready:p=>{ if(!dlg.isConnected) return; P=p; begin(); },error:m=>tell(m,'no')});
@@ -1188,6 +1197,7 @@ function syncBox(o){
 }
 
 function form(body){
+  if(M.fix&&M.fix.state==='busy') M.fix=null;      /* the page was closed or changed before the library answered */
   const pv=el('div',{class:'pv',hidden:true}), vHint=el('p',{class:'hint'}), sHint=el('p',{class:'hint'}), nHint=el('p',{class:'hint'}), chips=el('div',{class:'chips'}), test=el('div',{class:'test'},pv,vHint), probs=el('div',{});
   let lines=[],found=[],lastId=null,vt,tester=null;
   const lyr=el('div',{class:'lyr'});
@@ -1239,7 +1249,7 @@ function form(body){
       (st==='off'||st==='down')&&el('button',{class:'more',type:'button',onclick:()=>autoFix()},st==='off'?'Correct them':'Try again'),
       st!=='busy'&&paste(st==='done'||st==='same'||st==='sync'?'Paste other lyrics':'Paste the correct lyrics')].filter(Boolean));
   }
-  const plan=()=>makePlan({type:M.type,level:M.level,mode:M.mode,n:M.n,lines,found,video:linkId(M.link),title:M.titleFor===linkId(M.link)?M.title:''});
+  const plan=()=>Object.assign(makePlan({type:M.type,level:M.level,mode:M.mode,n:M.n,lines,found,video:linkId(M.link),title:M.titleFor===linkId(M.link)?M.title:''}),{raw:M.script});
   /* a song script where no line has enough words for a gap */
   const FEW='These lines are too short for gaps.'; let few=false;
   function check(){
@@ -1254,6 +1264,14 @@ function form(body){
     const busy=M.type==='song'&&!!fixNow()&&fixNow().state==='busy';
     copyB.disabled=!ready||busy; copyB.title=busy?'Checking the lyrics':ready?'':few?FEW:'Add the link and the script first'; if(see.open) pre.textContent=ready?makePrompt(p):few?FEW:'Add the YouTube link and the script first.';
   }
+  /* the script may be corrected after the prompt is copied: the AI's answers are read with the old lines, whose numbers it knows, and then moved to the new ones */
+  function moveTo(ls,r){
+    const old=M.plan.lines, near=t=>ls.reduce((b,l,i)=>Math.abs(l.start-t)<Math.abs(ls[b].start-t)?i:b,0), taken=new Set(), good=[];
+    r.good.forEach(q=>{ const o=old[q.line], c=ls.map((l,i)=>({i,at:locate(l.text,q.right),d:Math.abs(l.start-o.start),same:l.text===o.text,all:l.text.includes(o.text)})).filter(x=>x.at>=0&&(x.all||x.d<=1)&&!taken.has(x.i)).sort((a,b)=>b.same-a.same||a.d-b.d)[0];
+      if(!c){ r.bad.push({num:q.line+1,right:q.right,why:`"${q.right}" is no longer in the script: choose other words from line ${q.line+1}`}); return; }
+      taken.add(c.i); good.push({...q,line:c.i,at:c.at,right:ls[c.i].text.substr(c.at,q.right.length),old:q}); });
+    return {good:good.sort((a,b)=>a.line-b.line),bad:r.bad,clips:r.clips.map(([a,b])=>[near(old[a].start),near(old[b].start)])};
+  }
   function prompt(){ check(); if(copyB.disabled) return null; M.plan=plan(); M.kept=''; M.bad=[]; M.good=0; probs.replaceChildren(); save(); return makePrompt(M.plan); }
   const copyB=btn('Copy the prompt','n',()=>{ const t=prompt(); if(t) copy(t,'Prompt copied. Paste it into any AI.'); });
   /* the AI buttons copy the prompt too, so the button above can be skipped */
@@ -1262,11 +1280,15 @@ function form(body){
   const ans=area({id:'ans',placeholder:'14 | used to live | used to leave | refused to live',oninput:()=>{M.answer=ans.value;save();makeB.disabled=!ans.value.trim();}}); ans.value=M.answer;
   const makeB=btn('Make the activity','g',build,{disabled:!M.answer.trim()});
   function build(){
-    if(!M.plan){ check(); if(copyB.disabled){ toast(few?FEW:'Add the YouTube link and the script first.'); return; } M.plan=plan(); }
-    const r=parseAnswer(M.kept+'\n'+M.answer,M.plan); M.bad=r.bad; M.good=r.good.length;
-    M.kept=(M.plan.type==='song'?[[null,r.good]]:[...r.clips.map((c,i)=>[c,r.good.filter(q=>q.clip===i)]),[null,r.good.filter(q=>q.clip<0)]]).map(([c,g])=>(c?'CLIP '+(c[0]+1)+'-'+(c[1]+1)+'\n':'')+g.map(q=>[q.line+1,q.right,...q.wrong].join(' | ')).join('\n')).join('\n');
+    check(); if(copyB.disabled){ toast(fixNow()&&fixNow().state==='busy'?'Checking the lyrics. One second.':few?FEW:'Add the YouTube link and the script first.'); return; }
+    if(!M.plan||M.plan.type!==M.type){ M.kept=''; M.plan=plan(); }
+    /* the video and the mode are always the ones on the page */
+    const now=Object.assign({},M.plan,{video:linkId(M.link),title:M.titleFor===linkId(M.link)?M.title:'',mode:M.mode}); let r=parseAnswer(M.kept+'\n'+M.answer,M.plan); const clips=r.clips;
+    if(M.plan.raw!==undefined&&M.plan.raw!==M.script){ now.lines=parseScript(M.script); findVocab(now.lines,M.plan.found.map(f=>f.term)); r=moveTo(now.lines,r); }
+    const kept=r.good.map(q=>q.old||q); M.bad=r.bad; M.good=r.good.length;
+    M.kept=(M.plan.type==='song'?[[null,kept]]:[...clips.map((c,i)=>[c,kept.filter(q=>q.clip===i)]),[null,kept.filter(q=>q.clip<0)]]).map(([c,g])=>(c?'CLIP '+(c[0]+1)+'-'+(c[1]+1)+'\n':'')+g.map(q=>[q.line+1,q.right,...q.wrong].join(' | ')).join('\n')).join('\n');
     if(!r.good.length&&!r.bad.length){ save(); probs.replaceChildren(el('div',{class:'probs'},'No questions found. Each one looks like this: 14 | right words | wrong | wrong')); return; }
-    const done=()=>{ M.code=writeActivity(buildActivity(M.plan,r.good,r.clips)); M.view='check'; M.kept=''; M.bad=[]; save(); showMake(); };
+    const done=()=>{ M.code=writeActivity(buildActivity(now,r.good,r.clips)); M.view='check'; M.kept=''; M.bad=[]; save(); showMake(); };
     if(!r.bad.length) return done();
     save();
     probs.replaceChildren(el('div',{class:'probs'},el('p',{},plural(r.good.length,'question')+' ready. '+r.bad.length+' to fix:'),el('ul',{},r.bad.map(b=>el('li',{},b.why))),
@@ -1295,8 +1317,10 @@ function checkView(body){
   let act=readActivity(M.code).act, P=null, timer=null;
   const song=()=>act.type==='song';
   const list=el('div',{}), pv=el('div',{class:'pv'}), note=el('p',{class:'hint'}), info=el('p',{class:'hint'}), err=el('p',{class:'hint no'});
-  const code=area({class:'code',rows:12,id:'code','aria-label':'Activity code',oninput:()=>{ const r=readActivity(code.value); M.code=code.value; save(); err.textContent=r.errors.join(' '); if(r.ok){act=r.act;title.value=act.title;draw();} ready(r.ok); }});
+  const code=area({class:'code',rows:12,id:'code','aria-label':'Activity code',oninput:()=>{ const r=readActivity(code.value); M.code=code.value; save(); err.textContent=r.errors.join(' '); if(r.ok){act=r.act;title.value=act.title;draw();preview();} ready(r.ok); }});
   const title=el('input',{id:'title',value:act.title,oninput:()=>{act.title=clean(title.value);sync();}});
+  let vid=null; function preview(){ const v=act.video; if(v===vid) return; vid=v; clearInterval(timer); try{ P&&P.destroy(); }catch(e){} P=null; note.className='hint'; note.textContent='';
+    makePlayer(pv,v,{controls:true,ready:p=>{ if(v===vid) P=p; },error:m=>{ if(v===vid){ note.className='hint no'; note.textContent=m; } }}); }
   const ready=ok=>$$('[data-need]').forEach(b=>b.disabled=!ok);
   function sync(){ code.value=M.code=writeActivity(act); save(); ready(act.blocks.flat().some(l=>l.parts.some(p=>p.right))); size(); }
   const makeLink=async()=>home()+'#a='+await pack(writeActivity(act));
@@ -1308,21 +1332,21 @@ function checkView(body){
     const st=d=>{ b[0].start=r1(Math.max(0,Math.min(b[0].start+d,(b[1]?b[1].start:lineEnd(b,0))-.5))); show(); sync(); hear(b[0].start-.4,b[0].start+4); }, en=d=>{ z.end=r1(Math.max(z.start+.5,lineEnd(b,b.length-1)+d)); show(); sync(); hear(z.end-4,z.end-.05); };
     return el('div',{class:'cl'},el('strong',{},'Clip '+(i+1)),nb('−2 s','Start two seconds earlier',()=>st(-2)),nb('+2 s','Start two seconds later',()=>st(2)),at,nb('−2 s','End two seconds earlier',()=>en(-2)),nb('+2 s','End two seconds later',()=>en(2)),nb('Hear it','Hear the clip',()=>hear(b[0].start-.4,lineEnd(b,b.length-1)-.05)));
   }
-  function stops(b,li){ const l=b[li], at=el('span',{}), show=()=>at.textContent='stops at '+fmt(lineEnd(b,li),1); show(); const nd=d=>{ l.end=Math.max(l.start+.5,r1(lineEnd(b,li)+d)); show(); sync(); hear(l.start-1.2,l.end-.05); };
+  function stops(b,li){ const l=b[li], at=el('span',{}), end=()=>l.end!=null?l.end:lineEnd(b,li)+.4, show=()=>at.textContent='stops at '+fmt(end(),1); show(); const nd=d=>{ l.end=Math.max(l.start+.5,r1(end()+d)); show(); sync(); hear(l.start-1.2,l.end-.05); };
     return act.mode==='predict'?[el('span',{},'at '+fmt(l.start))]:[nb('−0.5 s','Stop half a second earlier',()=>nd(-.5)),at,nb('+0.5 s','Stop half a second later',()=>nd(.5))]; }
   function draw(){
     let n=0; list.replaceChildren();
     act.blocks.forEach((b,bi)=>{ if(!song()) list.append(clipHead(b,bi)); b.forEach((l,li)=>l.parts.forEach((p,pi)=>{ if(!p.right) return; const no=++n;
       const ln=el('p',{class:'ln'}), paint=()=>ln.replaceChildren(no+'. ',...l.parts.map(x=>x.t!==undefined?x.t:el('b',{},x.right))); paint();
-      const inp=(v,lab,set)=>el('input',{value:v,'aria-label':lab,onchange:e=>{ const x=clean(e.target.value.replace(/[{}|*]/g,'')); if(!x){e.target.value=v;return;} e.target.value=v=x; set(x); paint(); sync(); }});
+      const inp=(v,lab,k,set)=>el('input',{value:v,'aria-label':lab,onchange:e=>{ const x=clean(e.target.value.replace(/[{}|*]/g,'')); if(!x){e.target.value=v;return;} if([p.right,...p.wrong].some((o,j)=>j!==k&&norm(o)===norm(x))){ e.target.value=v; toast('The three options must be different.'); return; } e.target.value=v=x; set(x); paint(); sync(); }});
       const play=()=>{ if(song()) hear(l.start-1.2,lineEnd(b,li)+(l.end!=null?0:.35)); else { const w=windowOf(act,b,li,p); hear(b[w[0]].start-.4,lineEnd(b,w[1])); } };
-      list.append(el('div',{class:'q'},ln,el('div',{class:'fields'},inp(p.right,'Right option',x=>p.right=x),p.wrong.map((w,k)=>inp(w,'Wrong option',x=>p.wrong[k]=x))),
-        el('div',{class:'acts'},btn('Hear it','s',play),song()&&stops(b,li),btn('Delete','s',()=>{ l.parts=[{t:l.parts.map(x=>x.t!==undefined?x.t:x.right).join('')}]; if(!song()&&!b.some(x=>x.parts.some(y=>y.right))) act.blocks.splice(bi,1); sync(); draw(); },{style:'margin-left:auto'}))));
+      list.append(el('div',{class:'q'},ln,el('div',{class:'fields'},inp(p.right,'Right option',0,x=>p.right=x),p.wrong.map((w,k)=>inp(w,'Wrong option',k+1,x=>p.wrong[k]=x))),
+        el('div',{class:'acts'},btn('Hear it','s',play),song()&&stops(b,li),btn('Delete','s',()=>{ l.parts=l.parts.reduce((a,x)=>{ const t=x===p?p.right:x.t, z=a[a.length-1]; if(t===undefined) a.push(x); else if(z&&z.t!==undefined) z.t+=t; else a.push({t}); return a; },[]); if(!song()&&!b.some(x=>x.parts.some(y=>y.right))) act.blocks.splice(bi,1); sync(); draw(); },{style:'margin-left:auto'}))));
     })); });
-    const free=[]; act.blocks.forEach(b=>b.forEach(l=>{ if(!l.parts.some(p=>p.right)) free.push(l); }));
-    if(free.length){ const pick=el('select',{'aria-label':'Line'},free.map((l,i)=>el('option',{value:i},fmt(l.start)+' '+l.parts[0].t))), f=['Missing words','Wrong option','Wrong option'].map(x=>el('input',{placeholder:x,'aria-label':x})), e=el('p',{class:'hint no'});
-      list.append(el('details',{class:'q'},el('summary',{},'Add a question'),el('div',{class:'col'},pick,el('div',{class:'fields'},f),e,el('div',{},btn('Add','',()=>{ const l=free[+pick.value],t=l.parts[0].t,v=f.map(x=>trimP(x.value.replace(/[{}|*]/g,''))),i=locate(t,v[0]);
-        if(i<0){e.textContent='Copy the missing words exactly from the line.';return;} if(!v[1]||!v[2]){e.textContent='Write two wrong options.';return;}
+    const free=[]; act.blocks.forEach(b=>b.forEach(l=>{ if(!l.parts.some(p=>p.right)&&clean(partText(l))) free.push(l); }));
+    if(free.length){ const pick=el('select',{'aria-label':'Line'},free.map((l,i)=>el('option',{value:i},fmt(l.start)+' '+partText(l)))), f=['Missing words','Wrong option','Wrong option'].map(x=>el('input',{placeholder:x,'aria-label':x})), e=el('p',{class:'hint no'});
+      list.append(el('details',{class:'q'},el('summary',{},'Add a question'),el('div',{class:'col'},pick,el('div',{class:'fields'},f),e,el('div',{},btn('Add','',()=>{ const l=free[+pick.value],t=partText(l),v=f.map(x=>trimP(x.value.replace(/[{}|*]/g,''))),i=locate(t,v[0]);
+        if(i<0){e.textContent='Copy the missing words exactly from the line.';return;} if(!v[1]||!v[2]){e.textContent='Write two wrong options.';return;} if(new Set(v.map(norm)).size<3){e.textContent='The three options must be different.';return;}
         l.parts=[{t:t.slice(0,i)},{right:t.substr(i,v[0].length),wrong:[v[1],v[2]]},{t:t.slice(i+v[0].length)}].filter(p=>p.t!==''); sync(); draw(); }))))); }
   }
   const fileName=()=>(act.title||'listeningxl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,50).replace(/^-|-$/g,'')||'listeningxl';
@@ -1336,7 +1360,7 @@ function checkView(body){
         btn('Download .md','s',()=>{ const u=URL.createObjectURL(new Blob([writeActivity(act)],{type:'text/markdown'})); const a=el('a',{href:u,download:fileName()+'.md'}); document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000); },D),btn('Copy code','s',()=>copy(code.value,'Code copied'))),
       el('details',{},el('summary',{},'Edit the code'),code,err)); c.classList.add('side'); return c; })());
   draw(); sync();
-  makePlayer(pv,act.video,{controls:true,ready:p=>P=p,error:m=>{note.className='hint no';note.textContent=m;}});
+  preview();
 }
 
 /* ---------- opening an activity ---------- */
